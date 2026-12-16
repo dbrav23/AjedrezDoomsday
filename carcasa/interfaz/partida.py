@@ -97,6 +97,8 @@ class Partida(QObject):
     def jugar(self, jugada):
         """Le pasa la jugada al motor y la registra si la acepta."""
         try:
+            if hasattr(motor, "traducir"):          # acepta "Cf3", "O-O", "exd5"...
+                jugada = motor.traducir(self.fen, str(jugada))
             if not re.fullmatch(r"([a-h][1-8]){2}[qrbn]?", str(jugada)):
                 raise ValueError("Escribí la jugada así: e2e4.")
             if jugada[:2] not in posicion.leer(self.fen)[0]:
@@ -106,7 +108,9 @@ class Partida(QObject):
                 raise ValueError("motor.mover no devolvió una posición.")
             posicion.leer(nueva)
         except ValueError as e:
-            self.marcas = {**self.marcas, str(jugada)[2:4]: "error"}
+            destino = str(jugada)[2:4]
+            if re.fullmatch(r"[a-h][1-8]", destino):  # solo se marca si es una casilla real
+                self.marcas = {**self.marcas, destino: "error"}
             self.aviso.emit(str(e), True)
             self.cambio.emit()
             return False
@@ -216,6 +220,12 @@ class Partida(QObject):
         self._cargar(self.base, "jugando" if modo == "asistente" else "lista")
 
     def asignar(self, fen):
+        if hasattr(motor, "validar"):               # el motor revisa la posición personalizada
+            try:
+                motor.validar(fen)
+            except Exception as e:
+                self.aviso.emit(str(e), True)
+                return
         self.base = fen
         self._cargar(fen, "lista")
         self.aviso.emit("Posición confirmada.", False)
@@ -245,6 +255,10 @@ class Partida(QObject):
         self.cambio.emit()
 
     def saltar_turno(self):
+        if self._pedir(motor.jaque, self.fen):
+            # Si se cede el turno con el rey en jaque, el rival podría "capturarlo".
+            self.aviso.emit("No se puede saltar el turno con el rey en jaque.", True)
+            return
         piezas, turno = posicion.leer(self.fen)
         enroque = (self.fen.split() + ["-"])[2]
         self._cargar(posicion.escribir(piezas, "b" if turno == "w" else "w", enroque), "jugando")

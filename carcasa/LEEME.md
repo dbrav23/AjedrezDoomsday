@@ -1,16 +1,27 @@
 # Carcasa del ajedrez
 
-Interfaz lista para conectarle un motor. No trae reglas ni inteligencia: las
-piezas se mueven a cualquier casilla hasta que se programe `motor.py`.
+Interfaz gráfica del grupo (PySide6). Las reglas y las decisiones del sistema las pone el
+motor en C++ de la carpeta `motor/`, a través de `motor.py`.
 
 ## Ejecutar
 
-    python -m pip install -r requirements.txt
-    python main.py
+Desde la raíz del repositorio (una vez):
 
-## Conectar el motor
+    python -m pip install .                         # compila e instala el motor (módulo "ajedrez")
+    python -m pip install -r carcasa/requirements.txt
 
-Solo hay que llenar las cinco funciones de `motor.py`:
+Y luego:
+
+    python carcasa/main.py
+
+`pip install .` necesita CMake y un compilador de C++: en Windows, "Build Tools for Visual
+Studio" (carga de trabajo "Desarrollo para el escritorio con C++"); en Raspberry Pi OS,
+`sudo apt install cmake g++ python3-dev`. Si falta el motor, la ventana abre igual y avisa
+arriba del tablero cómo instalarlo.
+
+## Funciones de `motor.py`
+
+Las cinco que pide la interfaz ya llaman al motor:
 
 | Función | Recibe | Devuelve |
 |---|---|---|
@@ -20,7 +31,18 @@ Solo hay que llenar las cinco funciones de `motor.py`:
 | `resultado(historial)` | lista de FEN | "Jaque mate. Ganan las blancas." o `None` |
 | `elegir(fen, nivel)` | posición y 1, 2 o 3 | "e7e5" |
 
-Se pueden programar de una en una; la ventana sigue funcionando con las que falten.
-Si el motor da un error, aparece escrito arriba del tablero.
+Extras que la interfaz usa si existen:
 
-El motor puede estar en otros archivos o en C++, siempre que `motor.py` lo llame.
+| Función | Para qué |
+|---|---|
+| `traducir(fen, texto)` | Acepta "Cf3", "O-O", "exd5" (notación en español) además de "e2e4" |
+| `validar(fen)` | Asignación de tablero: rechaza posiciones imposibles con el motivo |
+| `ultimo_analisis()` | Texto con las variantes que analizó el sistema en su última jugada (para la pestaña Análisis; falta mostrarlo en la ventana) |
+
+## Pruebas
+
+    python -m unittest discover -s carcasa/pruebas
+
+Manejan la ventana real (clics, cuadro de texto, botones) y revisan enroques, capturas, al
+paso, coronación, clavadas, jaque, mate, ahogado, triple repetición, Saltar turno, Asignación,
+Modo Juego y Modo Demo. En Linux sin pantalla: `QT_QPA_PLATFORM=offscreen`.

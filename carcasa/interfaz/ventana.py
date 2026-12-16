@@ -148,10 +148,10 @@ class Ventana(QMainWindow):
     def _entrada(self):
         """Cuadro para escribir la jugada."""
         campo = QLineEdit()
-        campo.setPlaceholderText("Jugada: e2e4")
+        campo.setPlaceholderText("Jugada: e2e4, Cf3, O-O")
 
         def enviar():
-            if self.p.puede_mover() and self.p.jugar(campo.text().strip().lower()):
+            if self.p.puede_mover() and self.p.jugar(campo.text().strip()):
                 campo.clear()
         campo.returnPressed.connect(enviar)
         return fila(campo, boton("Mover", enviar))
