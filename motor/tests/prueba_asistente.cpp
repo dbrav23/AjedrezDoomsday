@@ -83,3 +83,56 @@ PRUEBA(asistente_clasifica_todo_el_tablero) {
     }
     VERIFICAR_IGUAL(legales, 2);  // f3 y h3
 }
+
+namespace {
+// Busca una casilla en la lista de destinos marcados; nullptr si no está.
+const ClasificacionDestino* marcado(const std::vector<DestinoMarcado>& lista, const char* casilla) {
+    for (const auto& d : lista) {
+        if (d.casilla == cas(casilla)) return &d.clasificacion;
+    }
+    return nullptr;
+}
+}  // namespace
+
+PRUEBA(marcar_rey_con_enroques_y_piezas_propias) {
+    // Como en la captura de la interfaz: rey e1 con peones en d2 y f2, enroques libres.
+    const Posicion p = fen("r3k2r/8/8/8/8/8/3P1P2/R3K2R w KQkq - 0 1");
+    const auto lista = destinosParaMarcar(p, cas("e1"));
+    VERIFICAR(marcado(lista, "d2") && marcado(lista, "d2")->tipo == TipoDestino::Invalido);  // pieza propia
+    VERIFICAR(marcado(lista, "f2") && marcado(lista, "f2")->tipo == TipoDestino::Invalido);
+    VERIFICAR(marcado(lista, "e2") && marcado(lista, "e2")->tipo == TipoDestino::Movimiento);
+    VERIFICAR(marcado(lista, "g1") && marcado(lista, "g1")->especial == JugadaEspecial::EnroqueCorto);
+    VERIFICAR(marcado(lista, "c1") && marcado(lista, "c1")->especial == JugadaEspecial::EnroqueLargo);
+    VERIFICAR(marcado(lista, "e5") == nullptr);  // fuera del alcance del rey: no se pinta
+}
+
+PRUEBA(marcar_enroque_prohibido_en_rojo_con_motivo) {
+    const Posicion p = fen("4kr2/8/8/8/8/8/8/R3K2R w KQ - 0 1");  // la torre f8 controla f1
+    const auto lista = destinosParaMarcar(p, cas("e1"));
+    const auto* g1 = marcado(lista, "g1");
+    VERIFICAR(g1 && g1->tipo == TipoDestino::Invalido);
+    VERIFICAR(g1 && contiene(g1->motivo, "atacada"));
+    VERIFICAR(marcado(lista, "c1") && marcado(lista, "c1")->tipo == TipoDestino::Movimiento);
+}
+
+PRUEBA(marcar_peon_bloqueado_y_capturas) {
+    // Peón e2 con una pieza negra en e3 (bloquea) y otra en d3 (se captura).
+    const Posicion p = fen("4k3/8/8/8/8/3pn3/4P3/4K3 w - - 0 1");
+    const auto lista = destinosParaMarcar(p, cas("e2"));
+    VERIFICAR(marcado(lista, "e3") && marcado(lista, "e3")->tipo == TipoDestino::Invalido);
+    VERIFICAR(marcado(lista, "d3") && marcado(lista, "d3")->tipo == TipoDestino::Captura);
+    VERIFICAR(marcado(lista, "e4") == nullptr);  // con e3 ocupado no se ofrece el doble paso
+    VERIFICAR(marcado(lista, "f3") == nullptr);  // diagonal vacía: no se pinta
+}
+
+PRUEBA(marcar_pieza_clavada_todo_en_rojo) {
+    const Posicion p = fen("4k3/4r3/8/8/8/8/4B3/4K3 w - - 0 1");
+    const auto lista = destinosParaMarcar(p, cas("e2"));
+    VERIFICAR(!lista.empty());
+    for (const auto& d : lista) VERIFICAR(d.clasificacion.tipo == TipoDestino::Invalido);
+}
+
+PRUEBA(marcar_solo_piezas_del_bando_en_turno) {
+    VERIFICAR(destinosParaMarcar(Posicion::inicial(), cas("e7")).empty());
+    VERIFICAR(destinosParaMarcar(Posicion::inicial(), cas("e4")).empty());
+}

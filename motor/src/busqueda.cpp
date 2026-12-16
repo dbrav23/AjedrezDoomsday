@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 
 #include "ajedrez/generador.hpp"
@@ -342,6 +343,7 @@ std::string ResultadoBusqueda::explicacion(std::size_t maxAlternativas) const {
     if (cfg.criterios.seguridadRey) t += ", seguridad del rey";
     if (cfg.criterios.movilidad) t += ", movilidad";
     if (cfg.criterios.control) t += ", control del tablero";
+    if (cfg.criterios.desarrollo) t += ", desarrollo de piezas";
     if (cfg.quiescencia) t += "; sigue las capturas en las hojas";
     t += ")\n";
 
@@ -349,6 +351,10 @@ std::string ResultadoBusqueda::explicacion(std::size_t maxAlternativas) const {
     std::snprintf(linea, sizeof linea, "Juegan las %s. Profundidad: %d. Posiciones analizadas: %llu. Tiempo: %.3f s.\n",
                   nombreColor(bando), profundidadAlcanzada, static_cast<unsigned long long>(nodos), segundos);
     t += linea;
+    if (hayJugada && profundidadAlcanzada < cfg.profundidad && valor >= UMBRAL_MATE) {
+        t += "Se encontró un mate antes de la profundidad del nivel: la variante concluye en el mate "
+             "y no hace falta seguir buscando.\n";
+    }
     if (cancelada) t += "Cálculo cancelado: este resultado no debe jugarse.\n";
     if (!hayJugada) return t + "No hay jugadas legales.\n";
 

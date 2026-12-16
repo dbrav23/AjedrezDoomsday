@@ -3,6 +3,7 @@
 #include <cstdlib>
 
 #include "ajedrez/generador.hpp"
+#include "direcciones.hpp"
 
 namespace ajedrez {
 
@@ -134,6 +135,88 @@ ClasificacionDestino clasificarDestino(const Posicion& pos, Casilla desde, Casil
     }
 
     return invalido(motivoGeometrico(p, desde, hasta));
+}
+
+namespace {
+
+// Casillas del patrón de movimiento de la pieza en "desde" (sin mirar si la jugada es legal):
+//   - caballo y rey: todos sus saltos dentro del tablero (y las casillas de enroque si el rey
+//     está en su casilla inicial y conserva el derecho);
+//   - alfil, torre y dama: cada rayo hasta la primera pieza, incluida;
+//   - peón: el avance (y el doble avance desde su fila inicial si la primera casilla está
+//     libre) y las diagonales donde hay una pieza o se puede capturar al paso.
+std::vector<Casilla> patronDeMovimiento(const Posicion& pos, Casilla desde) {
+    using namespace direcciones;
+    std::vector<Casilla> r;
+    const Pieza p = pos.en(desde);
+    auto saltos = [&](const int (&dirs)[8][2]) {
+        for (const auto& d : dirs) {
+            const Casilla s = desplazar(desde, d[0], d[1]);
+            if (s != SIN_CASILLA) r.push_back(s);
+        }
+    };
+    auto rayos = [&](const int (&dirs)[4][2]) {
+        for (const auto& d : dirs) {
+            for (Casilla s = desplazar(desde, d[0], d[1]); s != SIN_CASILLA; s = desplazar(s, d[0], d[1])) {
+                r.push_back(s);
+                if (!pos.en(s).vacia()) break;
+            }
+        }
+    };
+    switch (p.tipo) {
+        case TipoPieza::Peon: {
+            const int avance = p.color == Color::Blanco ? +1 : -1;
+            const int filaInicial = p.color == Color::Blanco ? 1 : 6;
+            const Casilla una = desplazar(desde, 0, avance);
+            if (una != SIN_CASILLA) {
+                r.push_back(una);
+                if (filaDe(desde) == filaInicial && pos.en(una).vacia()) r.push_back(desplazar(desde, 0, 2 * avance));
+            }
+            for (int dc : {-1, +1}) {
+                const Casilla d = desplazar(desde, dc, avance);
+                if (d != SIN_CASILLA && (!pos.en(d).vacia() || d == pos.alPaso())) r.push_back(d);
+            }
+            break;
+        }
+        case TipoPieza::Caballo: saltos(SALTOS_CABALLO); break;
+        case TipoPieza::Rey: {
+            saltos(PASOS_REY);
+            const int fila = p.color == Color::Blanco ? 0 : 7;
+            const bool blanco = p.color == Color::Blanco;
+            if (desde == crearCasilla(4, fila)) {
+                if (pos.puedeEnrocar(blanco ? ENROQUE_BLANCO_CORTO : ENROQUE_NEGRO_CORTO)) r.push_back(crearCasilla(6, fila));
+                if (pos.puedeEnrocar(blanco ? ENROQUE_BLANCO_LARGO : ENROQUE_NEGRO_LARGO)) r.push_back(crearCasilla(2, fila));
+            }
+            break;
+        }
+        case TipoPieza::Alfil: rayos(DIAGONALES); break;
+        case TipoPieza::Torre: rayos(RECTAS); break;
+        case TipoPieza::Dama:
+            rayos(DIAGONALES);
+            rayos(RECTAS);
+            break;
+        case TipoPieza::Ninguna: break;
+    }
+    return r;
+}
+
+}  // namespace
+
+std::vector<DestinoMarcado> destinosParaMarcar(const Posicion& pos, Casilla desde) {
+    std::vector<DestinoMarcado> r;
+    if (desde < 0 || desde > 63) return r;
+    const Pieza p = pos.en(desde);
+    if (p.vacia() || p.color != pos.turno()) return r;
+
+    std::array<bool, 64> incluir{};
+    for (Casilla c : patronDeMovimiento(pos, desde)) incluir[static_cast<std::size_t>(c)] = true;
+    for (const Movimiento& m : generarLegales(pos)) {  // por seguridad: toda jugada legal se marca
+        if (m.desde == desde) incluir[static_cast<std::size_t>(m.hasta)] = true;
+    }
+    for (Casilla c = 0; c < 64; ++c) {
+        if (incluir[static_cast<std::size_t>(c)]) r.push_back({c, clasificarDestino(pos, desde, c)});
+    }
+    return r;
 }
 
 std::array<ClasificacionDestino, 64> clasificarDestinos(const Posicion& pos, Casilla desde) {

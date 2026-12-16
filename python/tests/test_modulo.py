@@ -125,5 +125,39 @@ class PruebasNiveles(unittest.TestCase):
         self.assertEqual(len(partida.jugadas), 0)  # la partida no cambió
 
 
+class PruebasParaLaInterfaz(unittest.TestCase):
+    """Funciones que usa carcasa/motor.py (la interfaz trabaja con FEN)."""
+
+    def test_aplicar_desde_fen(self):
+        p = ajedrez.Posicion.desde_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1")
+        m = ajedrez.leer_jugada(p, "O-O")
+        self.assertEqual(p.aplicar(m).fen(), "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 1 1")
+
+    def test_destinos_para_marcar(self):
+        p = ajedrez.Posicion.inicial()
+        marcas = ajedrez.destinos_para_marcar(p, "e1")
+        # Vecinas del rey y casillas de enroque (c1, g1): todas ocupadas por piezas propias.
+        self.assertEqual(sorted(marcas), ["c1", "d1", "d2", "e2", "f1", "f2", "g1"])
+        self.assertTrue(all(c.tipo == ajedrez.TipoDestino.INVALIDO for c in marcas.values()))
+        self.assertEqual(ajedrez.destinos_para_marcar(p, "e7"), {})      # no es su turno
+
+    def test_clave_repeticion_ignora_contadores(self):
+        a = ajedrez.Posicion.desde_fen("4k3/8/8/8/8/8/8/4K3 w - - 0 1")
+        b = ajedrez.Posicion.desde_fen("4k3/8/8/8/8/8/8/4K3 w - - 7 30")
+        self.assertEqual(ajedrez.clave_repeticion(a), ajedrez.clave_repeticion(b))
+
+    def test_buscar_desde_posicion_con_historial(self):
+        # Las negras pueden repetir por tercera vez con Cg8: el motor debe verlo como tablas.
+        partida = ajedrez.Partida()
+        historial = [partida.posicion]
+        for j in ["g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1"]:
+            partida.jugar(j)
+            historial.append(partida.posicion)
+        r = ajedrez.buscar(partida.posicion, ajedrez.Nivel.MEDIO, historial)
+        repetir = [v for v in r.alternativas if v.jugada.texto() == "f6g8"][0]
+        self.assertEqual(repetir.final, "triple repetición")
+        self.assertEqual(repetir.valor, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

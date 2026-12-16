@@ -3,11 +3,11 @@
 # Uso desde Python:
 #   PYTHONPATH=build/python python3 -c "import ajedrez; print(ajedrez.Posicion.inicial())"
 #
-# pybind11 se busca instalado (en Raspberry Pi OS: sudo apt install pybind11-dev python3-dev);
-# si no está, se descarga de GitHub en la configuración.
+# pybind11 se busca instalado (con "pip install ." lo instala pip; con CMake a mano:
+# sudo apt install pybind11-dev python3-dev); si no está, se descarga de GitHub.
 set(PYBIND11_FINDPYTHON ON)
 find_package(Python 3.9 REQUIRED COMPONENTS Interpreter Development.Module)
-find_package(pybind11 2.10 CONFIG QUIET)
+find_package(pybind11 CONFIG QUIET)
 if(NOT pybind11_FOUND)
   include(FetchContent)
   FetchContent_Declare(pybind11
@@ -19,6 +19,11 @@ endif()
 pybind11_add_module(ajedrez_python ajedrez_py.cpp)
 set_target_properties(ajedrez_python PROPERTIES OUTPUT_NAME ajedrez)
 target_link_libraries(ajedrez_python PRIVATE ajedrez_motor)
+
+# "pip install ." (scikit-build-core) instala el módulo directamente en site-packages.
+if(SKBUILD)
+  install(TARGETS ajedrez_python LIBRARY DESTINATION .)
+endif()
 
 if(AJEDREZ_PRUEBAS)
   add_test(NAME pruebas_python

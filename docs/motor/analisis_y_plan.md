@@ -85,13 +85,14 @@ Módulos (carpeta `motor/`):
 | `generador` | hecho | Jugadas pseudo-legales y legales, perft |
 | `repeticion` | hecho | Clave Zobrist para la triple repetición |
 | `partida` | hecho | Historial, mate, ahogado, triple repetición, Saltar turno |
-| `asistente` | hecho | Rojo/verde/amarillo, motivo del error, jugada especial |
+| `asistente` | hecho | Rojo/verde/amarillo, motivo del error, jugada especial, casillas a marcar al tocar una pieza |
 | `notacion` | hecho | Notación algebraica en español para la interfaz: `Cf3`, `O-O`, `e8=D`, `Dh4#` |
-| `evaluacion` | hecho | Criterios por nivel (material, amenazas, seguridad del rey, movilidad, control), con desglose |
+| `evaluacion` | hecho | Criterios por nivel (material, amenazas, seguridad del rey, movilidad, control, desarrollo), con desglose |
 | `busqueda` | hecho | Negamax con poda alfa-beta y quiescencia, cancelación (`Detener`), traza de variantes |
 
 Además, `python/` contiene el módulo de Python `ajedrez`, que expone todo lo anterior
-(`Posicion`, `Partida`, Asistente, notación, evaluación y `buscar`).
+(`Posicion`, `Partida`, Asistente, notación, evaluación y `buscar`), y `carcasa/` es la
+interfaz gráfica del grupo (PySide6), conectada al motor por `carcasa/motor.py` (sección 7.1).
 
 La biblioteca `ajedrez_motor` **no depende de la interfaz ni del puerto serie**: se compila y
 se prueba sola en cualquier PC (Windows, Linux) y en la Pi.
@@ -164,24 +165,28 @@ jugadas. La búsqueda real hace más trabajo por hoja: la evaluación del Avanza
 jugadas de ambos bandos (movilidad) y consulta 128 veces si una casilla está atacada
 (control), y la quiescencia sigue las capturas más allá de la profundidad 3.
 
-- **[medido]** Seis partidas completas motor contra motor desde la posición inicial
-  (`ajedrez_cli demo <nivel_blancas> <nivel_negras>`, todas las combinaciones de niveles
-  distintos con ambos colores), tiempo por decisión con `std::chrono::steady_clock`.
-  16-dic-2026, mismo contenedor (no es la Pi):
+- **[medido]** Siete partidas completas motor contra motor desde la posición inicial
+  (`ajedrez_cli demo <nivel_blancas> <nivel_negras>`: las seis combinaciones de niveles
+  distintos con ambos colores, más Avanzado contra Avanzado), tiempo por decisión con
+  `std::chrono::steady_clock`. 16-dic-2026, mismo contenedor (no es la Pi), con la
+  evaluación ya ajustada (desarrollo de piezas y movilidad por tipo de pieza, sección 6.4):
 
 | Nivel | Decisiones | Media | Mediana | Percentil 95 | Máximo |
 |---|---:|---:|---:|---:|---:|
-| Básico | 59 | 0,0001 s | | | 0,0003 s |
-| Medio | 145 | 0,003 s | | | 0,012 s |
-| Avanzado | 101 | 0,43 s | 0,26 s | 1,30 s | 2,85 s |
+| Básico | 76 | 0,0001 s | 0,0001 s | 0,0002 s | 0,0002 s |
+| Medio | 99 | 0,004 s | 0,004 s | 0,008 s | 0,010 s |
+| Avanzado | 164 | 0,35 s | 0,26 s | 1,07 s | 1,94 s |
+
+  (Primera medición, antes del ajuste: Avanzado con 101 decisiones, mediana 0,26 s y
+  máximo 2,85 s.)
 
 - **[pendiente]** Repetir en la Raspberry Pi 5: `./build/herramientas/ajedrez_cli demo
   avanzado avanzado 40`. Si el máximo resulta demasiado largo para la demo, hay dos perillas
   sin tocar el código: `profundidad_maxima`/`tiempo_maximo_ms` en `buscar` (para pensar más) y,
   para pensar menos, optimizar la evaluación (sección 10).
 
-**Consecuencia:** el Avanzado a profundidad 3 **fija** ya tarda de décimas de segundo a
-unos segundos, así que la pausa durante el cálculo se puede mostrar. Por eso se dejó la
+**Consecuencia:** el Avanzado a profundidad 3 **fija** ya tarda de centésimas de segundo a
+casi dos segundos, así que la pausa durante el cálculo se puede mostrar. Por eso se dejó la
 profundidad fija (resultado **determinista**: misma posición, misma jugada) y la
 profundización iterativa con límite de tiempo queda como opción.
 
@@ -262,7 +267,7 @@ corto posible y la variante concluye allí (sección V del enunciado).
 |---|---|---|---|
 | **Básico** | 1 semijugada | Material | Elige `Cxd5` (gana la dama, +900) frente a `Txa7` (+100) — `basico_captura_la_dama_desprotegida` |
 | **Medio** | 2 semijugadas | Material + amenazas | Rechaza `Dxd6`, que el Básico sí juega: tras `cxd6` pierde la dama — `medio_rechaza_la_captura_envenenada` |
-| **Avanzado** | 3 semijugadas + capturas en las hojas (quiescencia) | Material + amenazas + seguridad del rey + movilidad + control del tablero | `Te8+ Txe8 Txe8#`: mate en dos, marcado como combinación — `avanzado_resuelve_mate_en_dos` |
+| **Avanzado** | 3 semijugadas + capturas en las hojas (quiescencia) | Material + amenazas + seguridad del rey + movilidad + control del tablero + desarrollo de piezas | `Te8+ Txe8 Txe8#`: mate en dos, marcado como combinación — `avanzado_resuelve_mate_en_dos` |
 
 Valores de material: P = 100, C = 320, A = 330, T = 500, D = 900 centipeones
 [fuente: función de evaluación simplificada de T. Michniewski, chessprogramming.org;
@@ -283,8 +288,22 @@ motor y se registran en la bitácora; están en `motor/src/evaluacion.cpp`):
 | Término | Qué mide (intuición) | Cálculo | Peso |
 |---|---|---|---|
 | Seguridad del rey | Un rey sin peones delante y con casillas vecinas atacadas está en peligro | Peón propio justo delante (o dos filas delante) en las 3 columnas del rey; casillas alrededor del rey atacadas por el rival. Solo si el rival tiene dama o ≥ 1300 cp en piezas | +12 / +6 por peón; −8 por casilla |
-| Movilidad | Piezas con más jugadas disponibles son más útiles | (jugadas pseudo-legales propias − rivales) × peso | 4 cp por jugada |
+| Movilidad | Piezas con más jugadas disponibles son más útiles | Σ (jugadas pseudo-legales de cada pieza × peso de su tipo), propias − rivales | Caballo y alfil 4 cp, torre 2 cp, dama 1 cp por jugada; peón y rey 0 |
 | Control del tablero | Dominar el centro y el campo rival restringe al rival | Casillas atacadas por cada bando, con peso por zona | d4/e4/d5/e5: 6; resto de c3–f6: 2; campo rival: +1 |
+| Desarrollo de piezas | En la apertura conviene sacar caballos y alfiles, enrocar y no sacar la dama antes de tiempo | Caballo en b1/g1 (b8/g8) o alfil en c1/f1 (c8/f8): −15 c/u. Dama fuera de d1 (d8) con ≥ 2 piezas menores sin sacar: −25. Rey enrocado (fila inicial, columna a–c o g–h): +20. Rey en el centro sin derechos de enroque, o fuera de la fila inicial: −20. Solo en apertura y medio juego: piezas sin contar peones ni reyes, de ambos bandos sumadas, ≥ 4000 cp | −15, −25, +20, −20 |
+
+**Por qué la movilidad pesa distinto por pieza.** Con 4 cp por jugada para todas las
+piezas, la dama (hasta 27 jugadas) dominaba el término: sacarla a h5 en la jugada 2 daba
+≈ +60 cp de movilidad, más que el castigo de desarrollo. Un caballo o un alfil, en cambio,
+gana mucho valor relativo al salir (de 2 a 8 jugadas). Con los pesos por tipo, el Avanzado
+pasó de abrir `1. e3 … 2. Dh5` a jugar `Cc3, d4, Cf3, …` y enrocar hacia la jugada 5 o 6
+**[medido, partidas del torneo de abajo]**.
+
+**Umbral de 4000 cp [supuesto, con su cálculo]:** piezas iniciales sin peones ni rey =
+2·320 + 2·330 + 2·500 + 900 = 3200 cp por bando, 6400 cp entre ambos. El término deja de
+aplicar cuando se han cambiado más de 6400 − 4000 = 2400 cp, por ejemplo las dos damas y un
+caballo por bando (1800 + 640 = 2440 cp; quedan 3960 cp), porque en el final el rey debe
+salir al centro y ya no tiene sentido premiar el enroque.
 
 **Quiescencia (solo Avanzado).** Al llegar a la profundidad 3 no se evalúa a mitad de un
 intercambio: se siguen solo capturas y promociones (todas las jugadas si hay jaque) hasta que
@@ -306,7 +325,9 @@ que el Modo Demo juegue siempre la primera jugada de la lista).
 
 **Torneo entre niveles [medido, 16-dic-2026, contenedor]:** en las seis partidas (cada par
 de niveles distintos, con ambos colores, desde la posición inicial) **ganó siempre el nivel
-más alto, por jaque mate**.
+más alto, por jaque mate**. Se repitió tras agregar el desarrollo y la movilidad por pieza,
+con el mismo resultado (6 de 6); Avanzado contra Avanzado terminó en mate de las negras en
+92 semijugadas.
 
 ### 6.5 Cancelación y paralelismo
 
@@ -361,10 +382,10 @@ Elegida: Dg4 (+700 cp)
   19. Dxd6  [-100 cp]  Dxd6 cxd6  | material -100 | balance inmediato +100
 
 Nivel Avanzado (3 semijugadas; criterios: material, amenazas, seguridad del rey, movilidad,
-control del tablero; sigue las capturas en las hojas)
+control del tablero, desarrollo de piezas; sigue las capturas en las hojas)
 Elegida: Te8+ (mate en 2)
   1. Te8+  [mate en 2]  Te8+ Txe8 Txe8#  | ... | termina en mate | COMBINACIÓN (entrega -500)
-  2. Te5  [+589 cp]  Te5 f6 Td5  | material +500, movilidad +56, control +33
+  2. Te5  [+561 cp]  Te5 f6 Td5  | material +500, movilidad +28, control +33
 ```
 
 ## 7. Interfaz del motor hacia el resto del grupo (ya disponible en Python)
@@ -422,6 +443,41 @@ threading.Thread(target=pensar, args=(ajedrez.Nivel.AVANZADO,), daemon=True).sta
 Las mismas funciones existen en C++ (`ajedrez::Partida`, `ajedrez::clasificarDestinos`,
 etc.) para las pruebas y la consola.
 
+### 7.1 Conexión con la carcasa de la interfaz (PySide6)
+
+La interfaz del grupo (`carcasa/`, en Qt con PySide6) pide cinco funciones en
+`carcasa/motor.py`. Ahora las cinco llaman al motor en C++; ninguna regla está en Python:
+
+| Función de la carcasa | Qué hace con el motor |
+|---|---|
+| `destinos(fen, casilla)` | `destinos_para_marcar`: jugadas legales en verde/amarillo y, en rojo, lo que la pieza alcanzaría pero no vale (pieza propia, rey en jaque, clavada, enroque prohibido). Agrega "Enroque", "Al paso" o "Corona" |
+| `mover(fen, jugada)` | `leer_jugada` + `Posicion.aplicar`; si es ilegal, `ValueError` con el motivo del Asistente |
+| `jaque(fen)` | Casilla del rey en jaque (morado) o `None` |
+| `resultado(historial)` | Mate, ahogado o triple repetición, con `clave_repeticion` (compara piezas, turno, enroques y al paso legal, no los contadores) |
+| `elegir(fen, nivel)` | `buscar(posicion, nivel, historial)` con el historial de la partida, para que las variantes vean la repetición; guarda el análisis |
+
+Funciones extra (la carcasa las usa solo si existen): `traducir` (acepta `Cf3`, `O-O`,
+`exd5` además de `e2e4`), `validar` (Asignación de tablero: rechaza posiciones imposibles) y
+`ultimo_analisis()` (texto de las variantes para la pestaña Análisis).
+
+Cambios hechos al código del grupo, todos pequeños: `jugar` traduce la notación antes de
+validar el formato; `asignar` valida la posición; Saltar turno se rechaza con el rey en
+jaque y se explica el motivo; el cuadro de texto ya no pasa todo a minúsculas (rompía `Cf3`).
+
+**Instalación:** desde la raíz del repositorio, `python -m pip install .` compila el motor y
+lo instala como módulo `ajedrez` (necesita CMake y un compilador de C++; en Windows, Visual
+Studio Build Tools). Después, `python carcasa/main.py`.
+
+**Pruebas de la interfaz [medido, 16-dic-2026, contenedor, Qt sin pantalla]:**
+`carcasa/pruebas/test_interfaz.py` maneja la ventana real (clics en casillas, cuadro de
+texto, botones) y comprueba: colores del peón, enroque corto y largo de ambos bandos, enroque
+rechazado por casilla atacada y por derecho perdido, captura, al paso y su caducidad,
+coronación con pregunta de pieza, pieza clavada, rey a casilla atacada, pieza propia, entrada
+en notación algebraica, mate del loco, ahogado, triple repetición, Saltar turno, Asignación
+inválida, Modo Juego en Avanzado y Modo Demo 3 contra 1 hasta el mate. 20 de 20 pasan.
+Durante un cálculo del Avanzado de 0,64 s, un temporizador de Qt de 10 ms se disparó 64 de
+64 veces: la ventana no se congela.
+
 Nota para el rol de comunicación: con las banderas de la jugada (`captura`, `enroque`,
 `al_paso`, `promocion`) se sabe qué casillas cambian: en el enroque cambian 4 casillas y en
 el al paso 3.
@@ -431,7 +487,7 @@ el al paso 3.
 | Fecha (avance) | Entregable del rol 5 | Estado |
 |---|---|---|
 | **Lun 21-dic** (Avance 1: arquitectura, interfaz, planificación) | Reglas, estado, FEN, asistente, notación, evaluación, búsqueda de los 3 niveles, módulo de Python, pruebas. Presentar: arquitectura (sección 3), hilos (6.5), esquema de los niveles (6.4) y la API para la interfaz (7). Entrada en la bitácora | Código hecho el 16-dic (adelantado). Falta: presentar, medir en la Pi y anotar la autorización C++ + Python |
-| 22-dic → **lun 4-ene** (Avance 2: microcontrolador y hardware del grupo) | Integrar `buscar` en la interfaz de Python (hilo + `Detener` + cola), panel de Análisis; medir tiempos en la Pi 5; primer ajuste de pesos con torneos | Pendiente. Ojo: 23-dic al 3-ene no hay lecciones; reservar días concretos |
+| 22-dic → **lun 4-ene** (Avance 2: microcontrolador y hardware del grupo) | Integrar `buscar` en la interfaz de Python (hilo + `Detener` + cola), panel de Análisis; medir tiempos en la Pi 5; primer ajuste de pesos con torneos | Conexión con la carcasa y primer ajuste de pesos hechos el 16-dic (sección 7.1). Falta: mostrar `ultimo_analisis()` en la pestaña Análisis y medir en la Pi 5. Ojo: 23-dic al 3-ene no hay lecciones; reservar días concretos |
 | 5-ene → **mié 13-ene** (Avance 3: tablero y algoritmos) | Diagramas de flujo de cada nivel; explicar el algoritmo con las posiciones de la rúbrica; probar posiciones nuevas (el profesor traerá posiciones desconocidas) | Pendiente |
 | 14-ene → **mié 20-ene** (Avance 4: demostración integrada) | Modo Demo con las 9 combinaciones (lo arma la interfaz con `buscar`); pausar/reanudar durante el Avanzado; pruebas de integración y sus resultados | Pendiente |
 | 21-ene → **lun 1-feb** (entrega e informe IEEE) | Sección del motor en el informe (alternativas, justificación, resultados); ensayar la explicación con todo el grupo | Pendiente |
@@ -457,21 +513,35 @@ PYTHONPATH=build/python python3 -c "import ajedrez; print(ajedrez.Posicion.inici
 Sin `-DAJEDREZ_PYTHON=ON` se compila solo la parte C++ (útil en Windows si no se tiene
 Python de desarrollo). Si pybind11 no está instalado, CMake lo descarga de GitHub.
 
+Para usar la interfaz basta instalar el módulo con pip (compila con CMake por debajo):
+
+```bash
+python -m pip install .                                 # desde la raíz del repositorio
+python -m pip install -r carcasa/requirements.txt       # PySide6
+python carcasa/main.py
+python -m unittest discover -s carcasa/pruebas          # pruebas de la interfaz
+```
+
 ## 10. Preguntas abiertas (para el grupo o el profesor)
 
 1. **Regla de 50 jugadas y material insuficiente.** El enunciado solo exige ahogado y
    triple repetición. ¿Se declaran también automáticamente? Propuesta: no, para ceñirse al
    enunciado.
 2. **Tiempo del nivel Avanzado.** Con profundidad 3 fija tarda 0,26 s de mediana y hasta
-   2,85 s en el contenedor. Si en la Pi resulta muy lento: optimizar la evaluación (contar
+   1,94 s en el contenedor (sección 4.4). Si en la Pi resulta muy lento: optimizar la evaluación (contar
    jugadas sin crear listas, tabla de transposición). Si resulta muy rápido para mostrar la
    pausa: usar `profundidad_maxima` y `tiempo_maximo_ms`.
-3. **Aperturas raras.** El Avanzado a veces saca la dama temprano (p. ej. `1. e3 … 2. Dh5`),
-   porque la movilidad premia a la dama y no hay un término de desarrollo. Se puede agregar
-   una tabla de valores por casilla (desarrollo de piezas) dentro de "control del tablero".
-4. **Saltar turno estando en jaque.** El motor lo rechaza. ¿La interfaz lo deshabilita o
-   muestra el motivo?
-5. **Biblioteca gráfica de Python.** Tkinter (viene con Python), PySide6 (Qt) o pygame.
-   Cualquiera sirve con el módulo `ajedrez`; lo decide quien hace la interfaz.
+3. ~~**Aperturas raras.**~~ Resuelto el 16-dic: término de desarrollo de piezas y movilidad
+   con peso por tipo de pieza (sección 6.4). Falta confirmarlo con más partidas.
+4. ~~**Saltar turno estando en jaque.**~~ La carcasa ahora muestra el motivo y no salta.
+5. **Biblioteca gráfica: PySide6 (decidido por el grupo).** En PyPI (consultado el
+   16-dic-2026), las ruedas de PySide6-Essentials para la Pi (aarch64) piden glibc ≥ 2.31
+   hasta la 6.8.0.2 y glibc ≥ 2.39 desde la 6.8.1. Raspberry Pi OS Bookworm trae glibc 2.36
+   [pendiente: confirmar con `ldd --version` en la Pi], así que ahí pip instalará la 6.8.0.2,
+   que cumple `requirements.txt` (≥ 6.8). Las 20 pruebas de la interfaz pasan también con
+   esa versión **[medido, contenedor x86]**. Falta probarlo en la Pi.
 6. **Autorización para combinar C++ y Python.** Pedirla por escrito (correo o TecDigital) y
    anotarla en la bitácora, porque contradice el texto de la sección VII.
+7. **Pestaña Análisis.** La rúbrica pide mostrar las variantes analizadas; la carcasa todavía
+   no tiene ese panel. El texto ya está listo en `motor.ultimo_analisis()`: falta que quien
+   hace la interfaz lo muestre después de cada jugada del sistema.

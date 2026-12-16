@@ -1,0 +1,25 @@
+# Instala el motor como módulo de Python ("import ajedrez"), compilándolo con CMake.
+#   python -m pip install .
+# Hace falta un compilador de C++: g++ en Linux y la Raspberry Pi, o "Build Tools for
+# Visual Studio" (C++) en Windows. CMake y pybind11 los descarga pip solo.
+[build-system]
+requires = ["scikit-build-core>=0.10", "pybind11>=2.12"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "ajedrez-doomsday"
+version = "0.2.0"
+description = "Motor de ajedrez del proyecto MT-7003: reglas y niveles de dificultad en C++, para usar desde Python"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "GPL-3.0-or-later" }
+
+[tool.scikit-build]
+cmake.version = ">=3.16"
+wheel.packages = []
+sdist.exclude = ["carcasa", "build", ".github"]
+
+[tool.scikit-build.cmake.define]
+AJEDREZ_PYTHON = "ON"
+AJEDREZ_PRUEBAS = "OFF"
+AJEDREZ_HERRAMIENTAS = "OFF"

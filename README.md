@@ -15,9 +15,21 @@ motor/          Biblioteca del motor: reglas, estado, asistente, notación, eval
   src/               Implementación
   tests/             Pruebas automáticas (perft de referencia, reglas especiales, fin de partida)
 python/         Módulo de Python "ajedrez" (enlace pybind11) y sus pruebas
+carcasa/        Interfaz gráfica del grupo (PySide6), conectada al motor por carcasa/motor.py
 herramientas/   ajedrez_cli: probar el motor desde la consola
 docs/motor/     Análisis del motor de decisión y plan de trabajo del rol 5
 ```
+
+### Abrir la interfaz
+
+```bash
+python -m pip install .                            # compila el motor y lo instala como módulo "ajedrez"
+python -m pip install -r carcasa/requirements.txt  # PySide6
+python carcasa/main.py
+```
+
+Hace falta CMake y un compilador de C++ (Windows: Build Tools for Visual Studio; Raspberry Pi
+OS: `sudo apt install cmake g++ python3-dev`). Más detalles en `carcasa/LEEME.md`.
 
 ### Compilar y probar
 
@@ -45,7 +57,7 @@ print(resultado.mejor_san, resultado.explicacion())
 
 Niveles (sección V del enunciado): Básico 1 semijugada (material), Medio 2 semijugadas
 (material + amenazas), Avanzado 3 semijugadas (material, amenazas, seguridad del rey,
-movilidad, control del tablero; sigue las capturas en las hojas). Detalles en
+movilidad, control del tablero, desarrollo de piezas; sigue las capturas en las hojas). Detalles en
 `docs/motor/analisis_y_plan.md`.
 
 Sin `-DAJEDREZ_PYTHON=ON` se compila solo la parte C++. Si pybind11 no está instalado,

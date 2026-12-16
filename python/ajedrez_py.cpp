@@ -25,6 +25,7 @@
 #include "ajedrez/notacion.hpp"
 #include "ajedrez/partida.hpp"
 #include "ajedrez/posicion.hpp"
+#include "ajedrez/repeticion.hpp"
 
 namespace py = pybind11;
 using namespace ajedrez;
@@ -110,7 +111,13 @@ PYBIND11_MODULE(ajedrez, m) {
         .def("rey", [](const Posicion& p, Color c) { return casillaOpcional(p.rey(c)); }, py::arg("color"),
              "Casilla del rey de ese color (para pintar 'Rey en jaque').")
         .def("jugadas_legales", [](const Posicion& p) { return generarLegales(p); })
+        .def("aplicar", &Posicion::aplicar, py::arg("movimiento"),
+             "Posición nueva después de una jugada LEGAL (obtenida de jugadas_legales o leer_jugada).")
         .def("__repr__", [](const Posicion& p) { return "<Posicion " + p.aFen() + ">"; });
+
+    m.def("clave_repeticion", &claveRepeticion, py::arg("posicion"),
+          "Número que identifica la posición para la triple repetición (piezas, turno, enroques y "
+          "al paso legal). Dos posiciones 'iguales' según el enunciado dan la misma clave.");
 
     m.def("perft", &perft, py::arg("posicion"), py::arg("profundidad"),
           py::call_guard<py::gil_scoped_release>(),  // libera el GIL: no bloquea otros hilos de Python
@@ -185,6 +192,20 @@ PYBIND11_MODULE(ajedrez, m) {
         py::arg("posicion"), py::arg("desde"), py::arg("hasta"));
 
     m.def(
+        "destinos_para_marcar",
+        [](const Posicion& p, const std::string& desde) {
+            // {"e4": ClasificacionDestino, ...} solo con las casillas que conviene pintar:
+            // legales (verde/amarillo) e inválidas dentro del patrón de la pieza (rojo).
+            py::dict r;
+            for (const DestinoMarcado& d : destinosParaMarcar(p, casillaDesdeTexto(desde))) {
+                r[py::str(nombreCasilla(d.casilla))] = d.clasificacion;
+            }
+            return r;
+        },
+        py::arg("posicion"), py::arg("desde"),
+        "Destinos a pintar al elegir la pieza en 'desde'. Vacío si no es una pieza del bando en turno.");
+
+    m.def(
         "clasificar_destinos",
         [](const Posicion& p, const std::string& desde) {
             // Diccionario {"a1": ClasificacionDestino, ..., "h8": ...}: cómodo para pintar el tablero.
@@ -209,6 +230,7 @@ PYBIND11_MODULE(ajedrez, m) {
         .def_readonly("seguridad_rey", &DesgloseEvaluacion::seguridadRey)
         .def_readonly("movilidad", &DesgloseEvaluacion::movilidad)
         .def_readonly("control", &DesgloseEvaluacion::control)
+        .def_readonly("desarrollo", &DesgloseEvaluacion::desarrollo)
         .def("total", &DesgloseEvaluacion::total)
         .def("texto", &DesgloseEvaluacion::aTexto)
         .def("__repr__", [](const DesgloseEvaluacion& d) { return "<Desglose " + d.aTexto() + ">"; });
@@ -279,4 +301,26 @@ PYBIND11_MODULE(ajedrez, m) {
         py::arg("profundidad_maxima") = 0, py::arg("tiempo_maximo_ms") = 0,
         "Calcula la jugada del nivel indicado. Llamarla desde un hilo aparte (threading.Thread): "
         "suelta el GIL, así la interfaz sigue respondiendo. Con detener.activar() se cancela.");
+
+    m.def(
+        "buscar",
+        [](const Posicion& pos, Nivel nivel, const std::vector<Posicion>& historial, Detener* detener,
+           int profundidadMaxima, int tiempoMaximoMs) {
+            // Versión para quien solo tiene posiciones (por ejemplo, una lista de FEN): el
+            // historial son las posiciones de la partida, de la primera a la actual.
+            std::vector<ClaveRepeticion> claves;
+            claves.reserve(historial.size() + 1);
+            for (const Posicion& h : historial) claves.push_back(claveRepeticion(h));
+            const ClaveRepeticion actual = claveRepeticion(pos);
+            if (claves.empty() || claves.back() != actual) claves.push_back(actual);
+            ConfiguracionBusqueda cfg = configuracionDeNivel(nivel);
+            if (profundidadMaxima > cfg.profundidad) cfg.profundidadMaxima = profundidadMaxima;
+            if (tiempoMaximoMs > 0) cfg.tiempoMaximoMs = tiempoMaximoMs;
+            const Posicion copia = pos;
+            py::gil_scoped_release sinGil;
+            return buscar(copia, claves, cfg, detener);
+        },
+        py::arg("posicion"), py::arg("nivel"), py::arg("historial") = std::vector<Posicion>{},
+        py::arg("detener") = nullptr, py::arg("profundidad_maxima") = 0, py::arg("tiempo_maximo_ms") = 0,
+        "Igual que buscar(partida, ...), pero desde una Posicion y la lista de posiciones previas.");
 }

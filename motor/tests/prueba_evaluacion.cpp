@@ -68,3 +68,25 @@ PRUEBA(desglose_en_texto) {
     VERIFICAR_IGUAL(d.aTexto(), std::string("material +300, amenazas -50"));
     VERIFICAR_IGUAL(DesgloseEvaluacion{}.aTexto(), std::string("material 0"));
 }
+
+PRUEBA(desarrollo_premia_sacar_las_piezas_menores) {
+    // Mismo material; las blancas ya sacaron caballos y alfiles, las negras no.
+    const Posicion p = fen("rnbqkbnr/pppppppp/8/8/2B1P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 1");
+    const DesgloseEvaluacion d = evaluar(p, TODOS);
+    VERIFICAR(d.desarrollo > 0);
+    VERIFICAR(!criteriosDeNivel(Nivel::Medio).desarrollo);
+}
+
+PRUEBA(desarrollo_castiga_la_dama_temprana) {
+    // 1.e3 ... 2.Dh5: la dama sale antes que las menores.
+    const Posicion temprana = fen("rnbqkbnr/pppp1ppp/8/4p2Q/8/4P3/PPPP1PPP/RNB1KBNR w KQkq - 0 1");
+    const Posicion normal = fen("rnbqkbnr/pppp1ppp/8/4p3/8/4P3/PPPP1PPP/RNBQKBNR w KQkq - 0 1");
+    VERIFICAR(evaluar(temprana, TODOS).desarrollo < evaluar(normal, TODOS).desarrollo);
+}
+
+PRUEBA(desarrollo_premia_el_enroque) {
+    // Mismas piezas; en una el rey blanco está enrocado, en la otra sigue en e1 sin derechos.
+    const Posicion enrocado = fen("rnbqkbnr/pppppppp/8/8/8/5N2/PPPPBPPP/RNBQ1RK1 w kq - 0 1");
+    const Posicion centro = fen("rnbqkbnr/pppppppp/8/8/8/5N2/PPPPBPPP/RNBQK2R w kq - 0 1");
+    VERIFICAR(evaluar(enrocado, TODOS).desarrollo > evaluar(centro, TODOS).desarrollo);
+}
