@@ -71,5 +71,59 @@ class PruebasModulo(unittest.TestCase):
         self.assertGreater(vueltas, 10)
 
 
+class PruebasNotacion(unittest.TestCase):
+    def test_jugar_en_notacion_algebraica(self):
+        partida = ajedrez.Partida()
+        for jugada in ["e4", "e5", "Cf3", "Cc6", "Ab5", "a6", "O-O"]:
+            self.assertIsNotNone(partida.jugar(jugada), jugada)
+        self.assertEqual(partida.jugadas_san, ["e4", "e5", "Cf3", "Cc6", "Ab5", "a6", "O-O"])
+
+    def test_a_san_y_leer_jugada(self):
+        p = ajedrez.Posicion.inicial()
+        m = ajedrez.leer_jugada(p, "Cf3")
+        self.assertEqual(m.texto(), "g1f3")
+        self.assertEqual(ajedrez.a_san(p, m), "Cf3")
+        self.assertIsNone(ajedrez.leer_jugada(p, "Cf4"))
+
+    def test_rey_para_pintar_jaque(self):
+        p = ajedrez.Posicion.inicial()
+        self.assertEqual(p.rey(ajedrez.Color.NEGRO), "e8")
+
+
+class PruebasNiveles(unittest.TestCase):
+    def test_basico_captura_la_dama(self):
+        partida = ajedrez.Partida(ajedrez.Posicion.desde_fen("4k3/p7/8/3q4/8/4N3/8/R3K3 w - - 0 1"))
+        r = ajedrez.buscar(partida, ajedrez.Nivel.BASICO)
+        self.assertEqual(r.mejor_san, "Cxd5")
+        self.assertEqual(r.profundidad, 1)
+        self.assertEqual(r.alternativas[0].balance_inmediato, 900)
+        self.assertIn("Elegida: Cxd5", r.explicacion())
+
+    def test_avanzado_mate_en_dos(self):
+        partida = ajedrez.Partida(ajedrez.Posicion.desde_fen("r5k1/5ppp/8/8/8/8/4RPPP/4R1K1 w - - 0 1"))
+        r = ajedrez.buscar(partida, ajedrez.Nivel.AVANZADO)
+        self.assertEqual(r.mejor_san, "Te8+")
+        self.assertEqual(ajedrez.jugadas_hasta_mate(r.valor), 2)
+        mejor = r.alternativas[0]
+        self.assertEqual(mejor.linea_san, ["Te8+", "Txe8", "Txe8#"])
+        self.assertEqual(mejor.final, "mate")
+        self.assertTrue(mejor.combinacion)
+
+    def test_pausar_desde_la_interfaz(self):
+        # Lo que hará el botón Pausar: activar la bandera mientras el motor calcula en otro hilo.
+        partida = ajedrez.Partida()
+        detener = ajedrez.Detener()
+        resultado = {}
+        hilo = threading.Thread(target=lambda: resultado.setdefault(
+            "r", ajedrez.buscar(partida, ajedrez.Nivel.AVANZADO, detener, profundidad_maxima=30)))
+        hilo.start()
+        hilo.join(timeout=0.1)          # la interfaz sigue funcionando mientras tanto
+        detener.activar()
+        hilo.join(timeout=5)
+        self.assertFalse(hilo.is_alive())
+        self.assertTrue(resultado["r"].cancelada)
+        self.assertEqual(len(partida.jugadas), 0)  # la partida no cambió
+
+
 if __name__ == "__main__":
     unittest.main()

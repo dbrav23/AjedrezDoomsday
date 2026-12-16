@@ -9,7 +9,8 @@
 //   partida = ajedrez.Partida()
 //   partida.jugar("e2", "e4")
 //   destinos = ajedrez.clasificar_destinos(partida.posicion, "g8")
-//   print(partida.posicion.fen())
+//   resultado = ajedrez.buscar(partida, ajedrez.Nivel.AVANZADO)   # en un hilo aparte
+//   print(resultado.mejor_san, resultado.explicacion())
 //
 // En Python las casillas se escriben como texto ("e4"); aquí se convierten al índice 0..63.
 #include <pybind11/pybind11.h>
@@ -18,7 +19,10 @@
 #include <string>
 
 #include "ajedrez/asistente.hpp"
+#include "ajedrez/busqueda.hpp"
+#include "ajedrez/evaluacion.hpp"
 #include "ajedrez/generador.hpp"
+#include "ajedrez/notacion.hpp"
 #include "ajedrez/partida.hpp"
 #include "ajedrez/posicion.hpp"
 
@@ -103,6 +107,8 @@ PYBIND11_MODULE(ajedrez, m) {
             throw py::value_error("Use 'K', 'Q', 'k' o 'q'.");
         })
         .def("en_jaque", [](const Posicion& p) { return p.enJaque(); }, "¿Está en jaque el bando en turno?")
+        .def("rey", [](const Posicion& p, Color c) { return casillaOpcional(p.rey(c)); }, py::arg("color"),
+             "Casilla del rey de ese color (para pintar 'Rey en jaque').")
         .def("jugadas_legales", [](const Posicion& p) { return generarLegales(p); })
         .def("__repr__", [](const Posicion& p) { return "<Posicion " + p.aFen() + ">"; });
 
@@ -142,7 +148,16 @@ PYBIND11_MODULE(ajedrez, m) {
         .def("saltar_turno", &Partida::saltarTurno,
              "Botón 'Saltar turno' del Modo Asistente. Devuelve False si el bando en turno está en jaque.")
         .def("repeticiones_actual", &Partida::repeticionesActual)
-        .def_property_readonly("jugadas", [](const Partida& p) { return p.jugadas(); });
+        .def_property_readonly("jugadas", [](const Partida& p) { return p.jugadas(); })
+        .def_property_readonly("jugadas_san", [](const Partida& p) { return p.jugadasSan(); },
+                               "Jugadas en notación algebraica ('e4', 'Cf3', 'O-O') para la pestaña Jugadas.");
+
+    // --- Notación ---
+    m.def("a_san", &aSan, py::arg("posicion"), py::arg("movimiento"),
+          "Notación algebraica en español de una jugada legal: 'Cf3', 'exd5', 'O-O', 'e8=D', 'Dh4#'.");
+    m.def("leer_jugada", [](const Posicion& p, const std::string& texto) { return leerJugada(p, texto); },
+          py::arg("posicion"), py::arg("texto"),
+          "Lee 'Cf3', 'O-O', 'e8=D' o 'g1f3'. Devuelve el Movimiento o None si es ilegal o ambigua.");
 
     // --- Modo Asistente ---
     py::enum_<TipoDestino>(m, "TipoDestino")
@@ -180,4 +195,88 @@ PYBIND11_MODULE(ajedrez, m) {
         },
         py::arg("posicion"), py::arg("desde"),
         "Clasifica las 64 casillas como destino de la pieza en 'desde' (rojo/verde/amarillo).");
+
+    // --- Evaluación ---
+    py::enum_<Nivel>(m, "Nivel")
+        .value("BASICO", Nivel::Basico)
+        .value("MEDIO", Nivel::Medio)
+        .value("AVANZADO", Nivel::Avanzado);
+    m.def("nombre_nivel", [](Nivel n) { return std::string(nombreNivel(n)); });
+
+    py::class_<DesgloseEvaluacion>(m, "DesgloseEvaluacion")
+        .def_readonly("material", &DesgloseEvaluacion::material)
+        .def_readonly("amenazas", &DesgloseEvaluacion::amenazas)
+        .def_readonly("seguridad_rey", &DesgloseEvaluacion::seguridadRey)
+        .def_readonly("movilidad", &DesgloseEvaluacion::movilidad)
+        .def_readonly("control", &DesgloseEvaluacion::control)
+        .def("total", &DesgloseEvaluacion::total)
+        .def("texto", &DesgloseEvaluacion::aTexto)
+        .def("__repr__", [](const DesgloseEvaluacion& d) { return "<Desglose " + d.aTexto() + ">"; });
+
+    m.def("evaluar", [](const Posicion& p, Nivel n) { return evaluar(p, criteriosDeNivel(n)); },
+          py::arg("posicion"), py::arg("nivel"),
+          "Evaluación estática con los criterios del nivel, en centipeones, para el bando en turno.");
+    m.def("material_blancas_menos_negras", &materialBlancasMenosNegras, py::arg("posicion"),
+          "Material de las blancas menos el de las negras, en centipeones (300 = +3 peones).");
+
+    // --- Búsqueda ---
+    py::class_<Detener>(m, "Detener",
+                        "Bandera para cancelar una búsqueda desde otro hilo (botones Pausar y Detener).")
+        .def(py::init<>())
+        .def("activar", &Detener::activar)
+        .def("reiniciar", &Detener::reiniciar)
+        .def_property_readonly("activo", &Detener::activo);
+
+    py::class_<VarianteAnalizada>(m, "VarianteAnalizada")
+        .def_readonly("jugada", &VarianteAnalizada::jugada)
+        .def_readonly("san", &VarianteAnalizada::san)
+        .def_readonly("valor", &VarianteAnalizada::valor)
+        .def_readonly("linea", &VarianteAnalizada::linea)
+        .def_readonly("linea_san", &VarianteAnalizada::lineaSan)
+        .def_readonly("hoja", &VarianteAnalizada::hoja)
+        .def_readonly("balance_inmediato", &VarianteAnalizada::balanceInmediato)
+        .def_readonly("material_minimo", &VarianteAnalizada::materialMinimo)
+        .def_readonly("material_final", &VarianteAnalizada::materialFinal)
+        .def_readonly("combinacion", &VarianteAnalizada::combinacion)
+        .def_readonly("final", &VarianteAnalizada::final)
+        .def("__repr__", [](const VarianteAnalizada& v) {
+            return "<Variante " + v.san + " " + std::to_string(v.valor) + ">";
+        });
+
+    py::class_<ResultadoBusqueda>(m, "ResultadoBusqueda")
+        .def_readonly("hay_jugada", &ResultadoBusqueda::hayJugada)
+        .def_readonly("mejor", &ResultadoBusqueda::mejor)
+        .def_readonly("mejor_san", &ResultadoBusqueda::mejorSan)
+        .def_readonly("valor", &ResultadoBusqueda::valor)
+        .def_readonly("nivel", &ResultadoBusqueda::nivel)
+        .def_readonly("bando", &ResultadoBusqueda::bando)
+        .def_readonly("profundidad", &ResultadoBusqueda::profundidadAlcanzada)
+        .def_readonly("nodos", &ResultadoBusqueda::nodos)
+        .def_readonly("segundos", &ResultadoBusqueda::segundos)
+        .def_readonly("cancelada", &ResultadoBusqueda::cancelada)
+        .def_readonly("alternativas", &ResultadoBusqueda::alternativas)
+        .def("explicacion", &ResultadoBusqueda::explicacion, py::arg("max_alternativas") = 0,
+             "Texto en español para la pestaña Análisis.");
+
+    m.def("jugadas_hasta_mate", &jugadasHastaMate, py::arg("valor"),
+          "Jugadas hasta el mate (positivo: damos mate; negativo: lo recibimos; 0: no es mate).");
+
+    m.def(
+        "buscar",
+        [](const Partida& partida, Nivel nivel, Detener* detener, int profundidadMaxima, int tiempoMaximoMs) {
+            // Se copian la posición y el historial MIENTRAS se tiene el GIL: así, si la interfaz
+            // modifica la partida durante el cálculo, el motor no se entera (trabaja con su copia).
+            const Posicion pos = partida.posicion();
+            const std::vector<ClaveRepeticion> historial = partida.historial();
+            ConfiguracionBusqueda cfg = configuracionDeNivel(nivel);
+            // Opcional: seguir profundizando por encima del mínimo del nivel mientras haya tiempo.
+            if (profundidadMaxima > cfg.profundidad) cfg.profundidadMaxima = profundidadMaxima;
+            if (tiempoMaximoMs > 0) cfg.tiempoMaximoMs = tiempoMaximoMs;
+            py::gil_scoped_release sinGil;  // el cálculo en C++ corre en paralelo con Python
+            return buscar(pos, historial, cfg, detener);
+        },
+        py::arg("partida"), py::arg("nivel"), py::arg("detener") = nullptr,
+        py::arg("profundidad_maxima") = 0, py::arg("tiempo_maximo_ms") = 0,
+        "Calcula la jugada del nivel indicado. Llamarla desde un hilo aparte (threading.Thread): "
+        "suelta el GIL, así la interfaz sigue respondiendo. Con detener.activar() se cancela.");
 }

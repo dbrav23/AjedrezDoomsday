@@ -7,6 +7,9 @@ add_library(ajedrez_motor
   src/repeticion.cpp
   src/partida.cpp
   src/asistente.cpp
+  src/notacion.cpp
+  src/evaluacion.cpp
+  src/busqueda.cpp
 )
 target_include_directories(ajedrez_motor PUBLIC include)
 # Código independiente de la posición: permite enlazar la biblioteca dentro del módulo de Python.
@@ -26,6 +29,9 @@ if(AJEDREZ_PRUEBAS)
     tests/prueba_generador.cpp
     tests/prueba_partida.cpp
     tests/prueba_asistente.cpp
+    tests/prueba_notacion.cpp
+    tests/prueba_evaluacion.cpp
+    tests/prueba_busqueda.cpp
   )
   target_link_libraries(pruebas_motor PRIVATE ajedrez_motor)
   add_test(NAME pruebas_motor COMMAND pruebas_motor)

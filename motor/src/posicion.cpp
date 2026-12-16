@@ -264,6 +264,42 @@ bool Posicion::atacada(Casilla c, Color atacante) const {
     return rayoAtaca(DIAGONALES, TipoPieza::Alfil) || rayoAtaca(RECTAS, TipoPieza::Torre);
 }
 
+TipoPieza Posicion::atacanteMenor(Casilla c, Color atacante) const {
+    // Se revisa en orden de valor creciente y se devuelve el primer tipo que ataca.
+    const int haciaElPeon = atacante == Color::Blanco ? -1 : +1;
+    for (int dc : {-1, +1}) {
+        const Casilla s = desplazar(c, dc, haciaElPeon);
+        if (s != SIN_CASILLA && en(s).es(atacante, TipoPieza::Peon)) return TipoPieza::Peon;
+    }
+    for (const auto& d : SALTOS_CABALLO) {
+        const Casilla s = desplazar(c, d[0], d[1]);
+        if (s != SIN_CASILLA && en(s).es(atacante, TipoPieza::Caballo)) return TipoPieza::Caballo;
+    }
+    // Primera pieza en cada rayo: puede ser alfil/torre (según el rayo) o dama.
+    bool hayDama = false;
+    auto revisarRayos = [&](const int (&dirs)[4][2], TipoPieza deRayo) {
+        bool hayDeRayo = false;
+        for (const auto& d : dirs) {
+            for (Casilla s = desplazar(c, d[0], d[1]); s != SIN_CASILLA; s = desplazar(s, d[0], d[1])) {
+                const Pieza p = en(s);
+                if (p.vacia()) continue;
+                if (p.color == atacante && p.tipo == deRayo) hayDeRayo = true;
+                if (p.color == atacante && p.tipo == TipoPieza::Dama) hayDama = true;
+                break;
+            }
+        }
+        return hayDeRayo;
+    };
+    if (revisarRayos(DIAGONALES, TipoPieza::Alfil)) return TipoPieza::Alfil;
+    if (revisarRayos(RECTAS, TipoPieza::Torre)) return TipoPieza::Torre;
+    if (hayDama) return TipoPieza::Dama;
+    for (const auto& d : PASOS_REY) {
+        const Casilla s = desplazar(c, d[0], d[1]);
+        if (s != SIN_CASILLA && en(s).es(atacante, TipoPieza::Rey)) return TipoPieza::Rey;
+    }
+    return TipoPieza::Ninguna;
+}
+
 bool Posicion::enJaque(Color c) const {
     const Casilla r = rey(c);
     return r != SIN_CASILLA && atacada(r, opuesto(c));

@@ -64,6 +64,10 @@ public:
     Casilla rey(Color c) const;
     // ¿Alguna pieza del bando "atacante" ataca la casilla c?
     bool atacada(Casilla c, Color atacante) const;
+    // Tipo de la pieza de MENOR valor del bando "atacante" que ataca la casilla c
+    // (peón < caballo < alfil < torre < dama < rey), o Ninguna si nadie la ataca.
+    // Lo usa la evaluación de amenazas: ¿con qué pieza me pueden capturar?
+    TipoPieza atacanteMenor(Casilla c, Color atacante) const;
     // ¿Está en jaque el rey del bando indicado?
     bool enJaque(Color c) const;
     // ¿Está en jaque el bando en turno?

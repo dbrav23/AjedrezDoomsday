@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "ajedrez/generador.hpp"
+#include "ajedrez/notacion.hpp"
 
 namespace ajedrez {
 
@@ -22,6 +23,7 @@ void Partida::reiniciarDesde(const Posicion& p) {
     inicial_ = p;
     actual_ = p;
     jugadas_.clear();
+    jugadasSan_.clear();
     historial_.clear();
     historial_.push_back(claveRepeticion(p));  // la posición inicial cuenta para la repetición
     actualizarEstado();
@@ -42,6 +44,7 @@ std::optional<Movimiento> Partida::jugar(Casilla desde, Casilla hasta, TipoPieza
     const std::optional<Movimiento> m = buscarLegal(actual_, desde, hasta, promocion);
     if (!m) return std::nullopt;
 
+    jugadasSan_.push_back(aSan(actual_, *m));  // la SAN se calcula con la posición de antes
     actual_ = actual_.aplicar(*m);
     jugadas_.push_back(*m);
     historial_.push_back(claveRepeticion(actual_));
@@ -54,7 +57,8 @@ std::optional<Movimiento> Partida::jugar(const Movimiento& m) {
 }
 
 std::optional<Movimiento> Partida::jugarTexto(const std::string& texto) {
-    const std::optional<Movimiento> m = Movimiento::desdeTexto(texto);
+    if (terminada()) return std::nullopt;
+    const std::optional<Movimiento> m = leerJugada(actual_, texto);
     if (!m) return std::nullopt;
     return jugar(*m);
 }

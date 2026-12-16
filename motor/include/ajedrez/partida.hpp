@@ -47,7 +47,8 @@ public:
     std::optional<Movimiento> jugar(Casilla desde, Casilla hasta,
                                     TipoPieza promocion = TipoPieza::Ninguna);
     std::optional<Movimiento> jugar(const Movimiento& m);
-    // Atajo para pruebas y consola: "e2e4", "e7e8q".
+    // Jugada escrita por el usuario: notación algebraica en español ("Cf3", "O-O", "e8=D")
+    // o de coordenadas ("g1f3", "e7e8q").
     std::optional<Movimiento> jugarTexto(const std::string& texto);
 
     // Botón "Saltar turno" del Modo Asistente: cambia el bando en turno, anula el al paso
@@ -60,6 +61,8 @@ public:
     int repeticionesActual() const;
 
     const std::vector<Movimiento>& jugadas() const { return jugadas_; }
+    // Las mismas jugadas en notación algebraica ("e4", "Cf3", "O-O"), para la pestaña Jugadas.
+    const std::vector<std::string>& jugadasSan() const { return jugadasSan_; }
     const std::vector<ClaveRepeticion>& historial() const { return historial_; }
 
 private:
@@ -69,6 +72,7 @@ private:
     Posicion inicial_;
     Posicion actual_;
     std::vector<Movimiento> jugadas_;
+    std::vector<std::string> jugadasSan_;
     // Clave de cada posición desde la inicial (incluida). historial_.back() es la actual.
     std::vector<ClaveRepeticion> historial_;
     EstadoPartida estado_ = EstadoPartida::EnCurso;

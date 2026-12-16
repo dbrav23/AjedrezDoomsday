@@ -10,7 +10,7 @@ Proyecto de microcontroladores y microprocesadores sobre un ajedrez con interfaz
 (El profesor autorizó combinar C++ y Python; ver `docs/motor/analisis_y_plan.md`, sección 2.)
 
 ```
-motor/          Biblioteca del motor: reglas, estado de la partida, asistente (y luego búsqueda)
+motor/          Biblioteca del motor: reglas, estado, asistente, notación, evaluación y búsqueda
   include/ajedrez/   Cabeceras públicas
   src/               Implementación
   tests/             Pruebas automáticas (perft de referencia, reglas especiales, fin de partida)
@@ -27,6 +27,8 @@ cmake -S . -B build -DAJEDREZ_PYTHON=ON
 cmake --build build -j
 ctest --test-dir build --output-on-failure        # pruebas de C++ y de Python
 ./build/herramientas/ajedrez_cli perft 5          # debe dar 4865609
+./build/herramientas/ajedrez_cli analizar avanzado "r5k1/5ppp/8/8/8/8/4RPPP/4R1K1 w - - 0 1"
+./build/herramientas/ajedrez_cli demo avanzado basico   # el motor juega con ambos bandos
 ```
 
 ### Usar el motor desde Python
@@ -35,10 +37,16 @@ ctest --test-dir build --output-on-failure        # pruebas de C++ y de Python
 # PYTHONPATH=build/python python3
 import ajedrez
 partida = ajedrez.Partida()
-partida.jugar("e2", "e4")
+partida.jugar("e4")                                              # también "Cf3", "O-O", "e2e4"
 destinos = ajedrez.clasificar_destinos(partida.posicion, "g8")  # rojo/verde/amarillo
-print(partida.posicion.fen(), partida.estado)
+resultado = ajedrez.buscar(partida, ajedrez.Nivel.AVANZADO)     # llamarlo en un hilo aparte
+print(resultado.mejor_san, resultado.explicacion())
 ```
+
+Niveles (sección V del enunciado): Básico 1 semijugada (material), Medio 2 semijugadas
+(material + amenazas), Avanzado 3 semijugadas (material, amenazas, seguridad del rey,
+movilidad, control del tablero; sigue las capturas en las hojas). Detalles en
+`docs/motor/analisis_y_plan.md`.
 
 Sin `-DAJEDREZ_PYTHON=ON` se compila solo la parte C++. Si pybind11 no está instalado,
 CMake lo descarga de GitHub.
