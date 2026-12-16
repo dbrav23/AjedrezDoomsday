@@ -1,0 +1,20 @@
+name: Motor (compilar y probar)
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"  # la misma que Raspberry Pi OS Bookworm
+      - name: Configurar
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAJEDREZ_PYTHON=ON -DPython_EXECUTABLE="$(which python)"
+      - name: Compilar
+        run: cmake --build build -j
+      - name: Probar (C++ y Python)
+        run: ctest --test-dir build --output-on-failure
