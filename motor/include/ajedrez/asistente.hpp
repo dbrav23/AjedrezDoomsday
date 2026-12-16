@@ -10,6 +10,7 @@
 
 #include <array>
 #include <string>
+#include <vector>
 
 #include "ajedrez/posicion.hpp"
 
@@ -29,7 +30,19 @@ struct ClasificacionDestino {
 ClasificacionDestino clasificarDestino(const Posicion& pos, Casilla desde, Casilla hasta);
 
 // Clasifica las 64 casillas como destinos de la pieza en "desde" (la propia casilla de
-// origen queda como inválida). Pensado para que la interfaz pinte el tablero de una vez.
+// origen queda como inválida).
 std::array<ClasificacionDestino, 64> clasificarDestinos(const Posicion& pos, Casilla desde);
+
+// Casillas que conviene MARCAR al elegir una pieza: todas las legales (verde o amarillo) y
+// las inválidas que están dentro del patrón de movimiento de la pieza (rojo): una casilla
+// con pieza propia, el avance bloqueado de un peón, una jugada que dejaría al rey en jaque
+// o un enroque no permitido. Las casillas a las que la pieza no podría llegar nunca no se
+// incluyen, para no pintar todo el tablero de rojo. Vacío si en "desde" no hay una pieza
+// del bando en turno.
+struct DestinoMarcado {
+    Casilla casilla = SIN_CASILLA;
+    ClasificacionDestino clasificacion;
+};
+std::vector<DestinoMarcado> destinosParaMarcar(const Posicion& pos, Casilla desde);
 
 }  // namespace ajedrez

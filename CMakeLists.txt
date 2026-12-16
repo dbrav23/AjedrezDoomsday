@@ -2,6 +2,9 @@
 # Motor y reglas en C++17; interfaz y comunicación en Python, que usan el motor a través
 # del módulo "ajedrez" (pybind11).
 #
+# Instalar solo el módulo de Python (lo que necesita la interfaz):
+#   python -m pip install .
+#
 # Compilar y probar:
 #   cmake -S . -B build -DAJEDREZ_PYTHON=ON
 #   cmake --build build -j
@@ -19,6 +22,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 option(AJEDREZ_PRUEBAS "Compilar las pruebas del motor" ON)
+option(AJEDREZ_HERRAMIENTAS "Compilar ajedrez_cli (consola)" ON)
 option(AJEDREZ_PYTHON "Compilar el módulo de Python 'ajedrez' (necesita pybind11 o internet)" OFF)
 
 if(AJEDREZ_PRUEBAS)
@@ -26,7 +30,9 @@ if(AJEDREZ_PRUEBAS)
 endif()
 
 add_subdirectory(motor)
-add_subdirectory(herramientas)
+if(AJEDREZ_HERRAMIENTAS)
+  add_subdirectory(herramientas)
+endif()
 
 if(AJEDREZ_PYTHON)
   add_subdirectory(python)

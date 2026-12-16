@@ -1,6 +1,7 @@
 #include "ajedrez/evaluacion.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <vector>
 
@@ -15,13 +16,32 @@ namespace {
 constexpr int PESO_ESCUDO_CERCA = 12;   // peón propio justo delante del rey
 constexpr int PESO_ESCUDO_LEJOS = 6;    // peón propio dos filas delante del rey
 constexpr int PESO_ZONA_ATACADA = 8;    // por cada casilla alrededor del rey atacada por el rival
-constexpr int PESO_MOVILIDAD = 4;       // por cada jugada disponible de diferencia
+// Movilidad: centipeones por cada jugada disponible, según la pieza que se mueve. La dama
+// pesa poco: casi siempre tiene muchas jugadas y, si pesara igual, el motor la sacaría
+// demasiado pronto. Peones y rey no cuentan (avanzar peones o el rey no es "actividad").
+int pesoMovilidad(TipoPieza t) {
+    switch (t) {
+        case TipoPieza::Caballo:
+        case TipoPieza::Alfil: return 4;
+        case TipoPieza::Torre: return 2;
+        case TipoPieza::Dama: return 1;
+        default: return 0;
+    }
+}
 constexpr int PESO_CENTRO = 6;          // d4, e4, d5, e5
 constexpr int PESO_CENTRO_AMPLIO = 2;   // resto del cuadrado c3-f6
 constexpr int PESO_CAMPO_RIVAL = 1;     // casillas de la mitad del rival
 // La seguridad del rey solo importa si el rival aún puede atacar: tiene dama o al menos
 // esta cantidad de material en piezas (sin contar peones).
 constexpr int MATERIAL_PIEZAS_PARA_ATAQUE = 1300;
+// Desarrollo de piezas (apertura y medio juego).
+constexpr int PESO_MENOR_SIN_DESARROLLAR = 15;  // caballo o alfil todavía en su casilla inicial
+constexpr int PESO_DAMA_TEMPRANA = 25;          // dama fuera de casa con 2 o más menores sin salir
+constexpr int PESO_REY_ENROCADO = 20;           // rey resguardado en un flanco de su primera fila
+constexpr int PESO_ENROQUE_PERDIDO = 20;        // rey en el centro y sin derechos de enroque
+// El desarrollo solo cuenta mientras quede bastante material en piezas (ambos bandos juntos,
+// sin peones ni reyes). Al inicio hay 2 x 3200 = 6400 cp; con menos de 4000 ya es un final.
+constexpr int MATERIAL_PIEZAS_APERTURA = 4000;
 
 int signo(Color c, Color punto) { return c == punto ? 1 : -1; }
 
@@ -107,14 +127,17 @@ int seguridadDe(const Posicion& pos, Color yo) {
 }
 
 // ---------------------------------------------------------------------------------------
-// Movilidad: cuántas jugadas (pseudo-legales) tiene cada bando. Para contar las del bando
-// que no está en turno se usa una copia con el turno cambiado.
-int jugadasDisponibles(const Posicion& pos, Color bando) {
-    if (pos.turno() == bando) return static_cast<int>(generarPseudoLegales(pos).size());
+// Movilidad: jugadas (pseudo-legales) de cada bando, ponderadas por la pieza que se mueve.
+// Para contar las del bando que no está en turno se usa una copia con el turno cambiado.
+int movilidadDe(const Posicion& pos, Color bando) {
     Posicion copia = pos;
-    copia.fijarTurno(bando);
-    copia.fijarAlPaso(SIN_CASILLA);
-    return static_cast<int>(generarPseudoLegales(copia).size());
+    if (pos.turno() != bando) {
+        copia.fijarTurno(bando);
+        copia.fijarAlPaso(SIN_CASILLA);
+    }
+    int puntos = 0;
+    for (const Movimiento& m : generarPseudoLegales(copia)) puntos += pesoMovilidad(copia.en(m.desde).tipo);
+    return puntos;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -127,6 +150,57 @@ int pesoCasilla(Casilla c, Color yo) {
     const bool campoRival = yo == Color::Blanco ? fil >= 4 : fil <= 3;
     if (campoRival) peso += PESO_CAMPO_RIVAL;
     return peso;
+}
+
+// ---------------------------------------------------------------------------------------
+// Desarrollo de piezas (para un bando). Intuición de la apertura:
+//   - los caballos y alfiles deben salir de su casilla inicial para participar;
+//   - sacar la dama antes que las piezas menores la expone a ataques que hacen perder tiempo;
+//   - el rey está mejor enrocado en un flanco que en el centro.
+int materialPiezas(const Posicion& pos) {
+    int total = 0;
+    for (Casilla c = 0; c < 64; ++c) {
+        const Pieza p = pos.en(c);
+        if (!p.vacia() && p.tipo != TipoPieza::Peon) total += valorPieza(p.tipo);
+    }
+    return total;
+}
+
+int desarrolloDe(const Posicion& pos, Color yo) {
+    const int fila = yo == Color::Blanco ? 0 : 7;
+    int puntos = 0;
+
+    // Piezas menores en su casilla inicial: b1/g1 (caballos), c1/f1 (alfiles).
+    int sinDesarrollar = 0;
+    for (int col : {1, 6}) {
+        if (pos.en(crearCasilla(col, fila)).es(yo, TipoPieza::Caballo)) ++sinDesarrollar;
+    }
+    for (int col : {2, 5}) {
+        if (pos.en(crearCasilla(col, fila)).es(yo, TipoPieza::Alfil)) ++sinDesarrollar;
+    }
+    puntos -= PESO_MENOR_SIN_DESARROLLAR * sinDesarrollar;
+
+    // Dama fuera de su casilla mientras las menores siguen en casa.
+    const bool damaEnCasa = pos.en(crearCasilla(3, fila)).es(yo, TipoPieza::Dama);
+    bool tieneDama = false;
+    for (Casilla c = 0; c < 64 && !tieneDama; ++c) tieneDama = pos.en(c).es(yo, TipoPieza::Dama);
+    if (tieneDama && !damaEnCasa && sinDesarrollar >= 2) puntos -= PESO_DAMA_TEMPRANA;
+
+    // Rey: enrocado (flanco de su primera fila) o atascado en el centro sin poder enrocar.
+    const Casilla rey = pos.rey(yo);
+    if (rey != SIN_CASILLA && filaDe(rey) == fila) {
+        const int col = columnaDe(rey);
+        const std::uint8_t derechos = yo == Color::Blanco ? (ENROQUE_BLANCO_CORTO | ENROQUE_BLANCO_LARGO)
+                                                          : (ENROQUE_NEGRO_CORTO | ENROQUE_NEGRO_LARGO);
+        if (col <= 2 || col >= 6) {
+            puntos += PESO_REY_ENROCADO;
+        } else if ((pos.enroques() & derechos) == 0) {
+            puntos -= PESO_ENROQUE_PERDIDO;
+        }
+    } else if (rey != SIN_CASILLA) {
+        puntos -= PESO_ENROQUE_PERDIDO;  // el rey salió de su primera fila en la apertura
+    }
+    return puntos;
 }
 
 int terminoControl(const Posicion& pos) {
@@ -155,7 +229,7 @@ const char* nombreNivel(Nivel n) {
 Criterios criteriosDeNivel(Nivel n) {
     Criterios c;
     if (n == Nivel::Medio || n == Nivel::Avanzado) c.amenazas = true;
-    if (n == Nivel::Avanzado) c.seguridadRey = c.movilidad = c.control = true;
+    if (n == Nivel::Avanzado) c.seguridadRey = c.movilidad = c.control = c.desarrollo = true;
     return c;
 }
 
@@ -173,6 +247,7 @@ std::string DesgloseEvaluacion::aTexto() const {
     agregar("rey", seguridadRey);
     agregar("movilidad", movilidad);
     agregar("control", control);
+    agregar("desarrollo", desarrollo);
     return texto.empty() ? "material 0" : texto;
 }
 
@@ -205,9 +280,12 @@ DesgloseEvaluacion evaluar(const Posicion& pos, const Criterios& criterios) {
     if (criterios.amenazas) d.amenazas = terminoAmenazas(pos);
     if (criterios.seguridadRey) d.seguridadRey = seguridadDe(pos, yo) - seguridadDe(pos, opuesto(yo));
     if (criterios.movilidad) {
-        d.movilidad = PESO_MOVILIDAD * (jugadasDisponibles(pos, yo) - jugadasDisponibles(pos, opuesto(yo)));
+        d.movilidad = movilidadDe(pos, yo) - movilidadDe(pos, opuesto(yo));
     }
     if (criterios.control) d.control = terminoControl(pos);
+    if (criterios.desarrollo && materialPiezas(pos) >= MATERIAL_PIEZAS_APERTURA) {
+        d.desarrollo = desarrolloDe(pos, yo) - desarrolloDe(pos, opuesto(yo));
+    }
     return d;
 }
 

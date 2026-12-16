@@ -7,7 +7,8 @@
 // Cada nivel de dificultad usa un conjunto distinto de criterios (sección V del enunciado):
 //   Básico:   material.
 //   Medio:    material + amenazas.
-//   Avanzado: material + amenazas + seguridad del rey + movilidad + control del tablero.
+//   Avanzado: material + amenazas + seguridad del rey + movilidad + control del tablero
+//             + desarrollo de piezas (en la apertura y el medio juego).
 // La evaluación devuelve el DESGLOSE por criterio, para poder explicar cada decisión.
 #pragma once
 
@@ -27,6 +28,7 @@ struct Criterios {
     bool seguridadRey = false;
     bool movilidad = false;
     bool control = false;
+    bool desarrollo = false;
 };
 
 Criterios criteriosDeNivel(Nivel n);
@@ -37,10 +39,13 @@ struct DesgloseEvaluacion {
     int seguridadRey = 0;
     int movilidad = 0;
     int control = 0;
+    int desarrollo = 0;
 
-    int total() const { return material + amenazas + seguridadRey + movilidad + control; }
+    int total() const { return material + amenazas + seguridadRey + movilidad + control + desarrollo; }
     // El mismo desglose visto por el otro bando.
-    DesgloseEvaluacion negado() const { return {-material, -amenazas, -seguridadRey, -movilidad, -control}; }
+    DesgloseEvaluacion negado() const {
+        return {-material, -amenazas, -seguridadRey, -movilidad, -control, -desarrollo};
+    }
     // Texto corto para la interfaz: "material +300, amenazas -50, ...". Omite los términos en 0.
     std::string aTexto() const;
 };
