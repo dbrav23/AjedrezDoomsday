@@ -31,34 +31,49 @@ entrega funcional [calculado: Asistente 7 + Asignación 3 + Jugadas especiales 5
 Medio 5 + Avanzado 7 = 30]. Además comparte con la interfaz Paralelismo (5) y Modo Demo (10).
 Es el subsistema con más peso de la rúbrica.
 
-## 2. Consecuencia para el grupo: todo en C++
+## 2. Lenguajes: C++ para el motor, Python para el resto
 
-La sección VII dice: *"Todo el software de la Raspberry Pi se desarrollará en C/C++ o Python,
-sin mezclar ambas opciones."* Si el motor va en C++, **la interfaz gráfica y la comunicación
-con el microcontrolador también tienen que ir en C++**. Propuesta para el grupo:
+La sección VII del enunciado pide no mezclar C/C++ y Python, pero **el profesor autorizó al
+grupo combinarlos** (lo informó Dimas el 16-dic-2026; conviene dejarlo registrado en la
+bitácora con fecha y, si es posible, por escrito). Reparto acordado:
 
-- **Interfaz:** Qt 6 Widgets (C++ puro). En Raspberry Pi OS se instala con
-  `sudo apt install qt6-base-dev cmake g++`. QML también es Qt, pero mezcla un segundo
-  lenguaje (JavaScript); conviene confirmarlo con el profesor antes de usarlo.
-- **Comunicación:** `QSerialPort` (RS-232/UART) o, para I²C/SPI, `ioctl` sobre
-  `/dev/i2c-1` o `/dev/spidev0.0` desde C++.
-- **Herramientas en la Pi:** nada de scripts de Python, ni siquiera para pruebas. Por eso el
-  repositorio trae `ajedrez_cli` (C++) para probar el motor desde la consola.
+- **C++ (este repositorio, `motor/`):** reglas, estado de la partida y algoritmos de
+  decisión. Es la parte que más cálculo hace, y en C++ es más rápida.
+- **Python:** interfaz gráfica, comunicación con el microcontrolador y control de las
+  modalidades.
+
+**Cómo se conectan.** Se compila el motor como un **módulo de Python** con pybind11
+(`python/ajedrez_py.cpp`). Desde Python se usa como cualquier biblioteca:
+
+```python
+import ajedrez
+partida = ajedrez.Partida()
+partida.jugar("e2", "e4")
+```
+
+| Alternativa | Ventaja | Desventaja | Decisión |
+|---|---|---|---|
+| Módulo pybind11 (`import ajedrez`) | Llamadas directas y rápidas (el Asistente consulta 64 destinos al instante); una sola fuente de reglas | Hay que compilar el módulo en la Pi | **Elegida** |
+| Proceso aparte con protocolo de texto (estilo UCI) por stdin/stdout | Aísla por completo el motor | Hay que definir y depurar otro protocolo; el Asistente necesitaría muchos mensajes | Descartada |
+| Reimplementar las reglas en Python | Sin compilar | Dos versiones de las reglas que pueden contradecirse | Descartada |
+
+Regla para el grupo: **Python no reimplementa ninguna regla**. Para saber si una jugada es
+legal, qué color pintar o si la partida terminó, se pregunta al motor.
 
 ## 3. Arquitectura del motor
 
 ```
-            ┌──────────────────────── Raspberry Pi (C++) ─────────────────────────┐
-            │                                                                      │
- ratón /    │  Hilo GUI (Qt)  ──jugada──►  Partida (estado + historial + fin)      │
- teclado ──►│      ▲   │                       │ copia de la posición             │
-            │      │   └─ pedir jugada ──►  Hilo MOTOR: buscar(pos, nivel, detener)│
-            │      │        (señal)            │  devuelve Resultado + variantes   │
-            │      └──── resultado ◄───────────┘                                   │
-            │      │                                                               │
-            │      └─ ordenar tablero ──►  Hilo COMUNICACIÓN ──► microcontrolador  │
-            │                 ◄── confirmación ──┘                                 │
-            └──────────────────────────────────────────────────────────────────────┘
+            ┌──────────────────────────── Raspberry Pi ────────────────────────────┐
+            │                                                                        │
+ ratón /    │  Hilo GUI (Python) ──jugada──►  Partida (C++: estado, historial, fin)  │
+ teclado ──►│      ▲   │                          │ copia de la posición            │
+            │      │   └─ pedir jugada ──►  Hilo MOTOR (Python threading → C++,     │
+            │      │                        GIL liberado): buscar(pos, nivel, detener)│
+            │      └──── resultado ◄──────────────┘  Resultado + variantes          │
+            │      │                                                                 │
+            │      └─ ordenar tablero ──►  Hilo COMUNICACIÓN (Python) ──► micro      │
+            │                 ◄── confirmación ──┘                                   │
+            └────────────────────────────────────────────────────────────────────────┘
 ```
 
 Módulos (carpeta `motor/`):
@@ -74,8 +89,11 @@ Módulos (carpeta `motor/`):
 | `evaluacion` | Avance 2–3 | Términos de evaluación por nivel, con desglose |
 | `busqueda` | Avance 2–3 | Negamax con poda alfa-beta, cancelación, traza de variantes |
 
-La biblioteca `ajedrez_motor` **no depende de Qt ni del puerto serie**: se compila y se
-prueba sola en cualquier PC (Windows, Linux) y en la Pi.
+Además, `python/` contiene el módulo de Python `ajedrez` (hecho), que expone `Posicion`,
+`Partida`, el Asistente y `perft`.
+
+La biblioteca `ajedrez_motor` **no depende de la interfaz ni del puerto serie**: se compila y
+se prueba sola en cualquier PC (Windows, Linux) y en la Pi.
 
 ## 4. Representación del estado
 
@@ -244,16 +262,25 @@ generación). Facilita repetir la prueba del Modo Demo "invirtiendo los bandos".
 
 ### 6.5 Cancelación y paralelismo
 
-- El hilo de la interfaz crea la búsqueda en un hilo aparte (`std::thread` o `QThread`) y le
-  pasa una **copia** de la posición y del historial, más una referencia a
-  `std::atomic<bool> detener`.
+- La interfaz (Python) lanza la búsqueda en un `threading.Thread` y le pasa una **copia** de
+  la posición y del historial, más un objeto `ajedrez.Detener` (por dentro, un
+  `std::atomic<bool>`).
+- **El GIL.** En Python solo un hilo a la vez ejecuta código Python (el "candado global del
+  intérprete"). Si la búsqueda en C++ se quedara con ese candado, la interfaz se congelaría
+  aunque estuviera en otro hilo. Por eso la función del módulo **suelta el GIL mientras
+  calcula en C++** (`py::gil_scoped_release`): el cálculo corre de verdad en paralelo con la
+  interfaz. No hace falta `multiprocessing`.
+  - **[medido]** Prueba `test_perft_libera_el_gil` (16-dic-2026, contenedor Linux x86,
+    Python 3.12): mientras `perft(5)` calculaba en un hilo, el hilo principal de Python dio
+    350 vueltas de su ciclo. Si el GIL no se soltara, daría 1.
 - La búsqueda revisa `detener` en cada nodo (una lectura atómica es muy barata). Si está
   activo, sale de inmediato y marca el resultado como cancelado.
-- **Pausar** (Modo Demo): se activa `detener`; la partida no cambia porque el motor nunca la
+- **Pausar** (Modo Demo): `detener.activar()`; la partida no cambia porque el motor nunca la
   tocó. **Reanudar**: se vuelve a lanzar la búsqueda; por el determinismo, sale la misma
   jugada. **Detener**: igual que pausar, pero se termina la demostración.
-- El resultado vuelve a la interfaz por una señal de Qt (conexión en cola), así la interfaz
-  solo lo aplica desde su propio hilo, después de la confirmación del microcontrolador.
+- El hilo del motor deja el resultado en una `queue.Queue`; la interfaz la revisa desde su
+  propio hilo (en Tkinter con `after`, en PySide6 con una señal) y aplica la jugada solo
+  después de la confirmación del microcontrolador.
 
 ### 6.6 Trazabilidad: "mostrar las variantes analizadas"
 
@@ -294,39 +321,44 @@ Nivel Medio, profundidad 2, 812 nodos, 0,004 s
 ```
 (valores ilustrativos [supuesto], no medidos).
 
-## 7. Interfaz del motor hacia el resto del grupo (ya disponible)
+## 7. Interfaz del motor hacia el resto del grupo (ya disponible en Python)
 
-```cpp
-#include "ajedrez/partida.hpp"
-#include "ajedrez/asistente.hpp"
+```python
+import ajedrez
 
-ajedrez::Partida partida;                                   // posición inicial
-auto lectura = ajedrez::Posicion::desdeFen(textoFen);       // Asignación de tablero
-if (!lectura.ok()) mostrarError(lectura.error);             // motivo legible
-else partida = ajedrez::Partida(*lectura.posicion);
+partida = ajedrez.Partida()                                   # posición inicial
+try:                                                          # Asignación de tablero
+    partida = ajedrez.Partida(ajedrez.Posicion.desde_fen(texto_fen))
+except ValueError as error:
+    mostrar_error(str(error))                                 # motivo legible
 
-auto destinos = ajedrez::clasificarDestinos(partida.posicion(), casillaElegida);
-// destinos[c].tipo: Invalido (rojo) / Movimiento (verde) / Captura (amarillo)
-// destinos[c].especial: EnroqueCorto, EnroqueLargo, AlPaso, Promocion
-// destinos[c].motivo: texto para explicar el error
+destinos = ajedrez.clasificar_destinos(partida.posicion, "e2")  # {"a1": ..., "h8": ...}
+# destinos["e4"].tipo: TipoDestino.INVALIDO (rojo) / MOVIMIENTO (verde) / CAPTURA (amarillo)
+# destinos["e4"].especial: ENROQUE_CORTO, ENROQUE_LARGO, AL_PASO, PROMOCION
+# destinos["e4"].motivo: texto para explicar el error
 
-auto jugada = partida.jugar(desde, hasta /*, TipoPieza::Dama si corona */);
-if (jugada) enviarAlMicrocontrolador(*jugada);   // jugada->captura, ->enroque, ->alPaso…
-if (partida.terminada()) anunciar(ajedrez::descripcionEstado(partida.estado()), partida.ganador());
-partida.saltarTurno();                            // botón del Modo Asistente
+jugada = partida.jugar("e7", "e8", ajedrez.TipoPieza.DAMA)   # o partida.jugar("e2e4")
+if jugada:                                                    # None si es ilegal
+    enviar_al_microcontrolador(jugada)    # jugada.captura, .enroque, .al_paso, .promocion
+if partida.terminada():
+    anunciar(ajedrez.descripcion_estado(partida.estado), partida.ganador)
+partida.saltar_turno()                                        # botón del Modo Asistente
 ```
 
+Las mismas funciones existen en C++ (`ajedrez::Partida`, `ajedrez::clasificarDestinos`,
+etc.) para las pruebas y la consola.
+
 Nota para el rol de comunicación: con las banderas de la jugada (`captura`, `enroque`,
-`alPaso`, `promocion`) se sabe qué casillas cambian: en el enroque cambian 4 casillas y en
+`al_paso`, `promocion`) se sabe qué casillas cambian: en el enroque cambian 4 casillas y en
 el al paso 3.
 
 ## 8. Plan de trabajo del rol 5
 
 | Fecha (avance) | Entregable del rol 5 | Estado |
 |---|---|---|
-| **Lun 21-dic** (Avance 1: arquitectura, interfaz, planificación) | Estado, FEN, generador legal, fin de partida, asistente y pruebas (perft). Este documento: arquitectura del motor, hilos, esquema de los 3 niveles, API para la interfaz. Entrada en la bitácora | Código hecho el 16-dic; falta presentar y medir en la Pi |
+| **Lun 21-dic** (Avance 1: arquitectura, interfaz, planificación) | Estado, FEN, generador legal, fin de partida, asistente y pruebas (perft); módulo de Python `ajedrez`. Este documento: arquitectura del motor, hilos, esquema de los 3 niveles, API para la interfaz. Entrada en la bitácora | Código hecho el 16-dic; falta presentar y medir en la Pi |
 | 22-dic → **lun 4-ene** (Avance 2: microcontrolador y hardware del grupo) | `evaluacion` (material, amenazas) con desglose; `busqueda` negamax alfa-beta con `detener`; traza de variantes; niveles Básico y Medio jugando en `ajedrez_cli`; pruebas con las posiciones de la rúbrica (dama desprotegida, captura envenenada) | Pendiente. Ojo: 23-dic al 3-ene no hay lecciones; reservar días concretos |
-| 5-ene → **mié 13-ene** (Avance 3: tablero y algoritmos) | Nivel Avanzado (seguridad del rey, movilidad, control, combinaciones); profundización iterativa con tiempo; prueba automática de mate en 2; diagramas de flujo de cada nivel; motor en un hilo dentro de la interfaz Qt (con el rol de interfaz) | Pendiente |
+| 5-ene → **mié 13-ene** (Avance 3: tablero y algoritmos) | Nivel Avanzado (seguridad del rey, movilidad, control, combinaciones); profundización iterativa con tiempo; prueba automática de mate en 2; diagramas de flujo de cada nivel; función `buscar` expuesta a Python con GIL liberado y `Detener`; motor en un hilo dentro de la interfaz (con el rol de interfaz) | Pendiente |
 | 14-ene → **mié 20-ene** (Avance 4: demostración integrada) | Bucle del Modo Demo (9 combinaciones, intervalo entre jugadas, pausar/reanudar/detener); torneo motor contra motor (Avanzado debe ganarle a Básico en la mayoría de partidas); tiempos medidos en la Pi; pruebas de integración | Pendiente |
 | 21-ene → **lun 1-feb** (entrega e informe IEEE) | Ajuste de pesos; panel de variantes en la interfaz; sección del motor en el informe (comparación de alternativas, justificación, resultados); ensayar la explicación con todo el grupo | Pendiente |
 
@@ -336,13 +368,18 @@ Pi, y hay una entrada en la bitácora con fecha, decisión y evidencia.
 ## 9. Cómo compilar y probar
 
 ```bash
-cmake -S . -B build              # en Windows: desde "Developer PowerShell" o con MinGW
+# En Raspberry Pi OS: sudo apt install cmake g++ python3-dev pybind11-dev
+cmake -S . -B build -DAJEDREZ_PYTHON=ON
 cmake --build build -j
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure        # pruebas de C++ y de Python
+PYTHONPATH=build/python python3 -c "import ajedrez; print(ajedrez.Posicion.inicial())"
 ./build/herramientas/ajedrez_cli perft 5          # verificación + velocidad
 ./build/herramientas/ajedrez_cli movs "<FEN>"     # jugadas legales de una posición
 ./build/herramientas/ajedrez_cli partida          # jugar en consola (e2e4, e7e8q…)
 ```
+
+Sin `-DAJEDREZ_PYTHON=ON` se compila solo la parte C++ (útil en Windows si no se tiene
+Python de desarrollo). Si pybind11 no está instalado, CMake lo descarga de GitHub.
 
 ## 10. Preguntas abiertas (para el grupo o el profesor)
 
@@ -353,5 +390,7 @@ ctest --test-dir build --output-on-failure
    que la pausa durante el cálculo sea visible)? Hay que acordarlo con quien hace la interfaz.
 3. **Saltar turno estando en jaque.** El motor lo rechaza. ¿La interfaz lo deshabilita o
    muestra el motivo?
-4. **QML.** Si la interfaz quiere QML, confirmar con el profesor que no cuenta como "mezclar
-   lenguajes".
+4. **Biblioteca gráfica de Python.** Tkinter (viene con Python), PySide6 (Qt) o pygame.
+   Cualquiera sirve con el módulo `ajedrez`; lo decide quien hace la interfaz.
+5. **Autorización para combinar C++ y Python.** Pedirla por escrito (correo o TecDigital) y
+   anotarla en la bitácora, porque contradice el texto de la sección VII.

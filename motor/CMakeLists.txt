@@ -9,6 +9,8 @@ add_library(ajedrez_motor
   src/asistente.cpp
 )
 target_include_directories(ajedrez_motor PUBLIC include)
+# Código independiente de la posición: permite enlazar la biblioteca dentro del módulo de Python.
+set_target_properties(ajedrez_motor PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Advertencias estrictas: atrapan muchos errores antes de llegar a la Pi.
 if(MSVC)
