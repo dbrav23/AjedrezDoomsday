@@ -61,6 +61,9 @@ class Opciones(QWidget):
     def poner(self, valor):
         self.grupo.button(self.valores.index(valor)).setChecked(True)
 
+    def valor(self):
+        return self.valores[self.grupo.checkedId()]
+
 
 class Jugador(QWidget):
     """Franja con el bando, quién lo controla y la señal de turno."""

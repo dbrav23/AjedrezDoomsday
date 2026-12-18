@@ -259,6 +259,7 @@ PYBIND11_MODULE(ajedrez, m) {
         .def_readonly("balance_inmediato", &VarianteAnalizada::balanceInmediato)
         .def_readonly("material_minimo", &VarianteAnalizada::materialMinimo)
         .def_readonly("material_final", &VarianteAnalizada::materialFinal)
+        .def_readonly("entrega", &VarianteAnalizada::entrega)
         .def_readonly("combinacion", &VarianteAnalizada::combinacion)
         .def_readonly("final", &VarianteAnalizada::final)
         .def("__repr__", [](const VarianteAnalizada& v) {
@@ -277,8 +278,13 @@ PYBIND11_MODULE(ajedrez, m) {
         .def_readonly("segundos", &ResultadoBusqueda::segundos)
         .def_readonly("cancelada", &ResultadoBusqueda::cancelada)
         .def_readonly("alternativas", &ResultadoBusqueda::alternativas)
+        .def_readonly("defensas", &ResultadoBusqueda::defensas,
+                      "Respuestas del rival a la jugada elegida con la réplica propia (desde el nivel Medio).")
         .def("explicacion", &ResultadoBusqueda::explicacion, py::arg("max_alternativas") = 0,
-             "Texto en español para la pestaña Análisis.");
+             "Texto en español para la pestaña Análisis.")
+        .def("por_que", &ResultadoBusqueda::porQue, "Por qué se eligió la jugada, en pocas frases.");
+
+    m.def("texto_valor", &textoValor, py::arg("valor"), "'+720 cp', 'mate en 2' o 'recibe mate en 1'.");
 
     m.def("jugadas_hasta_mate", &jugadasHastaMate, py::arg("valor"),
           "Jugadas hasta el mate (positivo: damos mate; negativo: lo recibimos; 0: no es mate).");

@@ -76,6 +76,23 @@ public:
         return v;
     }
 
+    // Valor exacto, para el bando que decide, de la jugada "m" seguida de la defensa "d" del
+    // rival; desde ahí se busca con las semijugadas que faltan, igual que en la búsqueda
+    // principal. "linea" queda como m, d, réplica propia…
+    int valorDefensa(const Posicion& raiz, const Movimiento& m, const Movimiento& d, int profundidad,
+                     const std::vector<ClaveRepeticion>& historial, std::vector<Movimiento>& linea) {
+        pila_ = historial;
+        const Posicion hija = raiz.aplicar(m);
+        pila_.push_back(claveRepeticion(hija));
+        const Posicion nieta = hija.aplicar(d);
+        pila_.push_back(claveRepeticion(nieta));
+        std::vector<Movimiento> resto;
+        const int v = negamax(nieta, profundidad - 2, -INFINITO, INFINITO, 2, resto);
+        linea.assign({m, d});
+        linea.insert(linea.end(), resto.begin(), resto.end());
+        return v;
+    }
+
 private:
     void revisar() {
         ++nodos_;
@@ -198,14 +215,25 @@ void describir(VarianteAnalizada& v, const Posicion& raiz, const std::vector<Cla
     Posicion p = raiz;
     v.lineaSan.clear();
     v.materialMinimo = 0;
+    v.entrega = 0;
+    std::vector<int> balances;  // balance de material después de cada semijugada de la línea
     for (std::size_t i = 0; i < v.linea.size(); ++i) {
         v.lineaSan.push_back(aSan(p, v.linea[i]));
         p = p.aplicar(v.linea[i]);
         claves.push_back(claveRepeticion(p));
         const int balance = signoYo * materialBlancasMenosNegras(p) - material0;
+        balances.push_back(balance);
         if (i == 0) v.balanceInmediato = balance;
         v.materialMinimo = std::min(v.materialMinimo, balance);
         v.materialFinal = balance;
+
+        // Entrega: el rival (semijugadas impares) captura la pieza que el bando que decide acaba
+        // de mover, y el bando que decide queda con menos material que antes de moverla. Así no
+        // cuenta como entrega un peón que el rival toma en otra parte del tablero.
+        if (i % 2 == 1 && v.linea[i].captura && v.linea[i].hasta == v.linea[i - 1].hasta) {
+            const int antes = i >= 2 ? balances[i - 2] : 0;
+            if (balance - antes <= -100) v.entrega = std::min(v.entrega, balance - antes);
+        }
     }
     v.san = v.lineaSan.empty() ? "" : v.lineaSan.front();
 
@@ -218,13 +246,21 @@ void describir(VarianteAnalizada& v, const Posicion& raiz, const std::vector<Cla
     } else if (std::count(claves.begin(), claves.end(), claves.back()) >= 3) {
         v.final = "triple repetición";
     }
-    // Combinación: se entrega al menos un peón de material en algún momento de la línea y se
+    // Combinación: se entrega a propósito al menos un peón de material (ver "entrega") y se
     // termina ganando material o dando mate.
     const bool ganaAlFinal = v.materialFinal >= 100 || (esValorDeMate(v.valor) && v.valor > 0);
-    v.combinacion = v.materialMinimo <= -100 && ganaAlFinal;
+    v.combinacion = v.entrega <= -100 && ganaAlFinal;
 }
 
 std::string conSigno(int valor) { return (valor > 0 ? "+" : "") + std::to_string(valor); }
+
+std::string unir(const std::vector<std::string>& partes, std::size_t desde = 0) {
+    std::string t;
+    for (std::size_t i = desde; i < partes.size(); ++i) t += (t.empty() ? "" : " ") + partes[i];
+    return t;
+}
+
+}  // namespace
 
 std::string textoValor(int valor) {
     if (esValorDeMate(valor)) {
@@ -232,6 +268,50 @@ std::string textoValor(int valor) {
         return n > 0 ? "mate en " + std::to_string(n) : "recibe mate en " + std::to_string(-n);
     }
     return conSigno(valor) + " cp";
+}
+
+namespace {
+
+// Todas las respuestas del rival a la jugada elegida, cada una con la réplica propia que
+// encontró la búsqueda. Explica, por ejemplo, un mate en dos: "si Txe8, entonces Txe8#".
+// Se usa la misma profundidad que alcanzó la decisión, así el valor de la mejor defensa
+// coincide con el de la jugada elegida (minimax: el rival elige lo peor para nosotros).
+void analizarDefensas(ResultadoBusqueda& r, const Posicion& pos, const std::vector<ClaveRepeticion>& historial,
+                      const ConfiguracionBusqueda& cfg, Buscador& buscador, const Detener* detener) {
+    const Posicion hija = pos.aplicar(r.mejor);
+    std::vector<ClaveRepeticion> claves = historial;
+    claves.push_back(claveRepeticion(hija));
+    // Si la jugada elegida repite la posición por tercera vez, la variante termina allí.
+    if (std::count(claves.begin(), claves.end(), claves.back()) >= 3) return;
+    std::vector<Movimiento> respuestas = generarLegales(hija);  // vacío si es mate o ahogado
+    ordenar(hija, respuestas);
+
+    buscador.permitirCorteDeTiempo(false);
+    try {
+        for (const Movimiento& d : respuestas) {
+            VarianteAnalizada v;
+            v.jugada = r.mejor;
+            v.valor = buscador.valorDefensa(pos, r.mejor, d, r.profundidadAlcanzada, historial, v.linea);
+            r.defensas.push_back(std::move(v));
+        }
+    } catch (const BusquedaInterrumpida&) {
+        r.cancelada = detener && detener->activo();
+        r.defensas.clear();
+        return;
+    }
+
+    // Primero la mejor defensa para el rival (menor valor para nosotros). En un empate va
+    // delante la que aparece en la línea esperada de la jugada elegida.
+    const Movimiento esperada = r.alternativas.front().linea.size() >= 2 ? r.alternativas.front().linea[1] : Movimiento{};
+    const ClaveRepeticion claveHija = claves.back();
+    std::stable_sort(r.defensas.begin(), r.defensas.end(),
+                     [&](const VarianteAnalizada& a, const VarianteAnalizada& b) {
+                         if (a.valor != b.valor) return a.valor < b.valor;
+                         const bool ae = a.linea[1] == esperada, be = b.linea[1] == esperada;
+                         if (ae != be) return ae;
+                         return desempate(claveHija, a.linea[1]) < desempate(claveHija, b.linea[1]);
+                     });
+    for (VarianteAnalizada& v : r.defensas) describir(v, pos, historial, cfg.criterios);
 }
 
 }  // namespace
@@ -328,6 +408,9 @@ ResultadoBusqueda buscar(const Posicion& pos, const std::vector<ClaveRepeticion>
     r.mejor = r.alternativas.front().jugada;
     r.mejorSan = r.alternativas.front().san;
     r.valor = r.alternativas.front().valor;
+    if (!r.cancelada && r.profundidadAlcanzada >= 2) {
+        analizarDefensas(r, pos, historial, cfg, buscador, detener);
+    }
     return r;
 }
 
@@ -359,6 +442,7 @@ std::string ResultadoBusqueda::explicacion(std::size_t maxAlternativas) const {
     if (!hayJugada) return t + "No hay jugadas legales.\n";
 
     t += "Elegida: " + mejorSan + " (" + textoValor(valor) + ")\n";
+    t += "Por qué: " + porQue() + "\n";
     t += "Alternativas (valor para el bando que juega; línea esperada; evaluación al final):\n";
     std::size_t i = 0;
     for (const VarianteAnalizada& v : alternativas) {
@@ -367,14 +451,104 @@ std::string ResultadoBusqueda::explicacion(std::size_t maxAlternativas) const {
             break;
         }
         ++i;
-        std::string lineaSan;
-        for (const std::string& s : v.lineaSan) lineaSan += (lineaSan.empty() ? "" : " ") + s;
-        t += "  " + std::to_string(i) + ". " + v.san + "  [" + textoValor(v.valor) + "]  " + lineaSan;
+        t += "  " + std::to_string(i) + ". " + v.san + "  [" + textoValor(v.valor) + "]  " + unir(v.lineaSan);
         t += "  | " + v.hoja.aTexto();
         if (v.balanceInmediato != 0) t += " | balance inmediato " + conSigno(v.balanceInmediato);
         if (!v.final.empty()) t += " | termina en " + v.final;
-        if (v.combinacion) t += " | COMBINACIÓN (entrega " + conSigno(v.materialMinimo) + ")";
+        if (v.combinacion) t += " | COMBINACIÓN (entrega " + conSigno(v.entrega) + ")";
         t += "\n";
+    }
+
+    if (!defensas.empty()) {
+        t += "Defensas del rival a " + mejorSan + " (respuesta; réplica propia; valor):\n";
+        i = 0;
+        for (const VarianteAnalizada& v : defensas) {
+            if (maxAlternativas > 0 && i >= maxAlternativas) {
+                t += "  ... y " + std::to_string(defensas.size() - i) + " más.\n";
+                break;
+            }
+            ++i;
+            const std::string replica = unir(v.lineaSan, 2);
+            t += "  " + std::to_string(i) + ". " + v.lineaSan[1] + "  " + (replica.empty() ? "-" : replica) +
+                 "  [" + textoValor(v.valor) + "]";
+            if (!v.final.empty()) t += " | termina en " + v.final;
+            t += "\n";
+        }
+    }
+    return t;
+}
+
+std::string ResultadoBusqueda::porQue() const {
+    if (!hayJugada) return "No hay jugadas legales: no hay nada que decidir.";
+    const VarianteAnalizada& e = alternativas.front();
+    const bool daMate = esValorDeMate(valor) && valor > 0;
+    std::string t;
+
+    if (daMate) {
+        t = e.san + " fuerza " + textoValor(valor) + ": " + unir(e.lineaSan) + ".";
+        const auto conMate = static_cast<std::size_t>(std::count_if(
+            defensas.begin(), defensas.end(), [](const VarianteAnalizada& d) { return esValorDeMate(d.valor) && d.valor > 0; }));
+        if (defensas.size() == 1 && conMate == 1) {
+            t += " El rival tiene una sola respuesta legal, " + defensas.front().lineaSan[1] + ", y termina en mate.";
+        } else if (!defensas.empty() && conMate == defensas.size()) {
+            t += " El rival tiene " + std::to_string(defensas.size()) +
+                 " respuestas legales y todas terminan en mate (ver las defensas).";
+        }
+        if (e.combinacion) t += " Es una combinación: entrega " + std::to_string(-e.entrega) + " cp de material y gana con el mate.";
+    } else {
+        t = "Se eligió " + e.san + " (" + textoValor(valor) + ") porque es la de mayor valor entre las " +
+            std::to_string(alternativas.size()) + " jugadas legales analizadas.";
+        if (alternativas.size() > 1) {
+            const VarianteAnalizada& s = alternativas[1];
+            if (s.valor == valor) {
+                t += " Empata con " + s.san + "; el empate se resuelve de forma reproducible (misma posición, misma jugada).";
+            } else {
+                t += " La siguiente, " + s.san + ", vale " + textoValor(s.valor) + ".";
+            }
+        }
+        if (e.combinacion) {
+            t += " Es una combinación: entrega " + std::to_string(-e.entrega) + " cp y termina con " + conSigno(e.materialFinal) +
+                 " cp de material.";
+        }
+    }
+
+    if (profundidadAlcanzada <= 1) {
+        // Básico: solo el material justo después de la propia jugada.
+        t += " Con una semijugada se compara el material justo después de cada jugada: " + e.san;
+        t += e.balanceInmediato > 0   ? " gana " + conSigno(e.balanceInmediato) + " cp"
+             : e.balanceInmediato < 0 ? " pierde " + std::to_string(-e.balanceInmediato) + " cp"
+                                      : " no cambia el material";
+        const VarianteAnalizada* otra = nullptr;
+        for (std::size_t i = 1; i < alternativas.size(); ++i) {
+            const VarianteAnalizada& v = alternativas[i];
+            if (v.balanceInmediato > 0 && (!otra || v.balanceInmediato > otra->balanceInmediato)) otra = &v;
+        }
+        t += otra ? "; la mejor otra captura, " + otra->san + ", gana " + conSigno(otra->balanceInmediato) + " cp." : ".";
+        return t;
+    }
+
+    // Medio y Avanzado: la respuesta del rival entra en la cuenta.
+    if (!daMate && e.lineaSan.size() >= 2) {
+        t += " Respuesta prevista del rival: " + e.lineaSan[1] + "; balance de material al final de la línea: " +
+             conSigno(e.materialFinal) + " cp.";
+    }
+    // Capturas descartadas: ganan material de inmediato, pero la respuesta del rival (y lo que
+    // sigue en la línea) se lleva ese beneficio.
+    std::vector<const VarianteAnalizada*> perdidas;
+    for (std::size_t i = 1; i < alternativas.size(); ++i) {
+        const VarianteAnalizada& v = alternativas[i];
+        if (v.balanceInmediato > 0 && v.lineaSan.size() >= 2 && v.materialFinal < v.balanceInmediato && v.valor < valor) {
+            perdidas.push_back(&v);
+        }
+    }
+    std::stable_sort(perdidas.begin(), perdidas.end(), [](const VarianteAnalizada* a, const VarianteAnalizada* b) {
+        return a->balanceInmediato > b->balanceInmediato;
+    });
+    for (std::size_t i = 0; i < perdidas.size() && i < 2; ++i) {
+        const VarianteAnalizada& v = *perdidas[i];
+        t += " Se descartó " + v.san + " (" + textoValor(v.valor) + "): gana " + conSigno(v.balanceInmediato) +
+             " cp de inmediato, pero tras " + unir(v.lineaSan, 1) + " el balance de material queda en " +
+             conSigno(v.materialFinal) + " cp.";
     }
     return t;
 }

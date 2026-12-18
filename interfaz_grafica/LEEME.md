@@ -37,7 +37,24 @@ Extras que la interfaz usa si existen:
 |---|---|
 | `traducir(fen, texto)` | Acepta "Cf3", "O-O", "exd5" (notación en español) además de "e2e4" |
 | `validar(fen)` | Asignación de tablero: rechaza posiciones imposibles con el motivo |
-| `ultimo_analisis()` | Texto con las variantes que analizó el sistema en su última jugada (para la pestaña Análisis; falta mostrarlo en la ventana) |
+| `analizar(fen, nivel, historial)` | Lo mismo que `elegir`, pero devuelve un `Analisis` con la jugada, el porqué, las alternativas y las defensas del rival (pestaña Análisis) |
+| `ultimo_analisis()` | Texto con las variantes del último análisis (el mismo que da `ajedrez_cli analizar`) |
+
+## Pestaña Análisis y posiciones de prueba
+
+A la derecha, debajo de los controles, hay dos pestañas: **Jugadas** y **Análisis**. La
+pestaña Análisis muestra cómo decidió el motor: nivel, profundidad, posiciones analizadas,
+jugada elegida y por qué, todas las alternativas con su valor y su línea esperada, y (desde el
+Medio) todas las respuestas del rival a la jugada elegida con la réplica propia. Se llena sola
+cada vez que juega el sistema. El botón **Analizar esta posición** analiza el tablero con el
+nivel elegido sin jugar nada, en un hilo aparte (la ventana sigue respondiendo). **Ver en
+grande** abre todo en una ventana aparte, para el proyector.
+
+En **Asignación de tablero**, la lista "Posiciones de prueba…" trae seis posiciones para
+ensayar las pruebas de la demostración (dos por nivel, en `interfaz/posiciones_prueba.py`), y
+el cuadro de FEN acepta cualquier posición (por ejemplo, la que traiga el profesor). Después
+de Cargar hay que presionar Confirmar posición. El guion de la demostración está en
+`documentacion/motor/analisis_y_plan.md`, sección 6.7.
 
 ## Pruebas
 
@@ -45,4 +62,5 @@ Extras que la interfaz usa si existen:
 
 Manejan la ventana real (clics, cuadro de texto, botones) y revisan enroques, capturas, al
 paso, coronación, clavadas, jaque, mate, ahogado, triple repetición, Saltar turno, Asignación,
-Modo Juego y Modo Demo. En Linux sin pantalla: `QT_QPA_PLATFORM=offscreen`.
+Modo Juego y Modo Demo (`test_interfaz.py`), y la pestaña Análisis con las posiciones de
+prueba (`test_analisis.py`). En Linux sin pantalla: `QT_QPA_PLATFORM=offscreen`.

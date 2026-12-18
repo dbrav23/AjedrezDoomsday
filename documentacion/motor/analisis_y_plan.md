@@ -311,9 +311,13 @@ la posición quede tranquila, con un máximo de 8 semijugadas extra [supuesto]. 
 turno puede "plantarse" con la evaluación estática. Poda delta: se descarta una captura si ni
 ganando la pieza (más 200 cp de margen [supuesto]) se alcanza el mejor valor ya asegurado.
 
-**Combinación.** En la traza se marca una variante como combinación cuando entrega al
-menos un peón de material en algún punto de la línea y termina ganando material (≥ +100 cp)
-o dando mate.
+**Combinación.** En la traza se marca una variante como combinación cuando **entrega** al
+menos un peón de material y termina ganando material (≥ +100 cp) o dando mate. Desde el
+18-dic, "entrega" es estricta: el rival captura la pieza que el bando que decide **acaba de
+mover** (casilla de destino de la semijugada anterior) y el balance queda al menos 100 cp por
+debajo del que había antes de moverla. Antes bastaba con perder material en cualquier punto
+de la línea, y eso marcaba como combinación `1.Te7 Txb2 2.Dxc7#` (el rival toma un peón de b2
+que no se entregó a propósito). `Te8+ Txe8 Txe8#` sigue siendo combinación (entrega 500 cp).
 
 **Ordenamiento de jugadas:** capturas primero, de la víctima más valiosa con el atacante
 menos valioso (MVV-LVA). No cambia el resultado; solo hace que alfa-beta pode más.
@@ -363,8 +367,27 @@ exacto (cada una se busca con ventana completa), ordenadas de mejor a peor:
 | `hoja` | Desglose de la evaluación al final de la línea: material, amenazas, rey, movilidad, control |
 | `balance_inmediato` | Material ganado con la propia jugada |
 | `material_minimo`, `material_final` | Peor balance a lo largo de la línea y balance al final |
+| `entrega` | Material entregado a propósito (≤ 0; ver "Combinación" en 6.4) |
 | `combinacion` | Entrega material y lo recupera con ganancia o mate |
 | `final` | `"mate"`, `"ahogado"`, `"triple repetición"` o vacío |
+
+Además, desde el nivel Medio, `resultado.defensas` trae **todas** las respuestas del rival a
+la jugada elegida, cada una con la réplica propia que encontró la búsqueda (mismos campos;
+`linea_san` = elegida, defensa, réplica…). Se calculan con la misma profundidad que la
+decisión, con ventana completa en cada defensa, así que la primera (la mejor para el rival)
+vale exactamente lo mismo que la jugada elegida: es una comprobación del minimax que se
+verifica en las pruebas. Es lo que pide la rúbrica del Avanzado: "explicar la primera
+jugada, las defensas posibles y la réplica que da mate". Sus posiciones no se suman a
+`nodos`, porque no forman parte de la decisión. Costo **[medido, 18-dic-2026, contenedor
+x86]**: en cinco posiciones (inicial, tres de apertura o medio juego y una de prueba), el
+Avanzado tardó de 0,086 s a 0,826 s en decidir, y las defensas más el armado de la
+explicación agregaron de 0,009 s a 0,073 s (de 9 % a 27 % más); en el Medio, 0,001 s.
+
+`resultado.por_que()` resume la decisión en pocas frases: compara con la siguiente
+alternativa; en el Básico, el material inmediato frente a la mejor otra captura; en el
+Medio y el Avanzado, la respuesta prevista del rival y las capturas descartadas porque el
+beneficio se pierde en la línea; en un mate, cuántas defensas tiene el rival y si es una
+combinación. `ajedrez.texto_valor(v)` da "+720 cp" o "mate en 2".
 
 `resultado.explicacion()` arma el texto para la pestaña **Análisis**. Salidas reales de
 `ajedrez_cli analizar` (16-dic-2026):
@@ -387,6 +410,69 @@ Elegida: Te8+ (mate en 2)
   1. Te8+  [mate en 2]  Te8+ Txe8 Txe8#  | ... | termina en mate | COMBINACIÓN (entrega -500)
   2. Te5  [+561 cp]  Te5 f6 Td5  | material +500, movilidad +28, control +33
 ```
+
+Con la explicación y las defensas (salidas reales de `ajedrez_cli analizar`, 18-dic-2026,
+posiciones de la sección 6.7; se recortaron líneas):
+
+```
+Nivel Medio (2 semijugadas; criterios: material, amenazas)
+Elegida: Dxg5 (+500 cp)
+Por qué: Se eligió Dxg5 (+500 cp) porque es la de mayor valor entre las 31 jugadas legales
+analizadas. La siguiente, De1, vale +170 cp. Respuesta prevista del rival: a6; balance de
+material al final de la línea: +330 cp. Se descartó Dxd8+ (-230 cp): gana +500 cp de
+inmediato, pero tras Axd8 el balance de material queda en -400 cp. Se descartó Cxg5
+(-400 cp): gana +330 cp de inmediato, pero tras Txd2 el balance de material queda en -570 cp.
+  5. Dxd8+  [-230 cp]  Dxd8+ Axd8  | material -230 | balance inmediato +500
+  6. Cxg5  [-400 cp]  Cxg5 Txd2  | material -400 | balance inmediato +330
+
+Nivel Avanzado (...)
+Elegida: Te7 (mate en 2)
+Por qué: Te7 fuerza mate en 2: Te7 Txb2 Dxc7#. El rival tiene 17 respuestas legales y todas
+terminan en mate (ver las defensas). Se descartó Axb6 (+1540 cp): gana +500 cp de inmediato,
+pero tras axb6 Te8+ Rd7 el balance de material queda en +170 cp. (...)
+Defensas del rival a Te7 (respuesta; réplica propia; valor):
+  1. Txb2  Dxc7#  [mate en 2] | termina en mate
+  8. c6  Dh8#  [mate en 2] | termina en mate
+  11. Rb8  Dh8#  [mate en 2] | termina en mate
+```
+
+### 6.7 Posiciones de prueba para la demostración
+
+El profesor traerá posiciones desconocidas (sección X del enunciado). Para ensayar la
+explicación hay dos posiciones por nivel, una sencilla y una "de partida", en
+`interfaz_grafica/interfaz/posiciones_prueba.py`. Se cargan en **Asignación de tablero**
+(lista "Posiciones de prueba…") y se prueban en `motor/pruebas/prueba_busqueda.cpp` y en
+`interfaz_grafica/pruebas/test_analisis.py`. Juegan siempre las blancas.
+
+| Posición | FEN | Básico | Medio | Avanzado | Qué se explica |
+|---|---|---|---|---|---|
+| Básico: dama desprotegida (sencilla) | `4k3/p7/8/3q4/8/4N3/8/R3K3 w - - 0 1` | Cxd5 | Cxd5 | Cxd5 | Cxd5 gana +900 cp; Txa7, +100 cp |
+| Básico: dama desprotegida en la apertura | `r1b1kb1r/ppp2ppp/8/3qn3/3P4/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 0 7` | Cxd5 | Cxd5 | Cxd5 | Cxd5 (+900) frente a dxe5 o Cxe5 (+320): la diferencia de valor en el Básico es exactamente 580 cp de material |
+| Medio: peón envenenado (sencilla) | `4k3/2p5/3p4/8/8/8/8/3QK3 w - - 0 1` | Dxd6 | Dg4 | Dg4 | Dxd6 gana +100, pero tras cxd6 queda en -800 |
+| Medio: torre defendida y alfil suelto | `3r2k1/pp3ppp/2n5/6b1/8/2P2N1P/PP1Q1PP1/6K1 w - - 0 1` | Dxd8+ | Dxg5 | Dxg5 | Dxd8+ Axd8 deja -400; Cxg5 Txd2 pierde la dama; Dxg5 gana el alfil y salva la dama |
+| Avanzado: mate en dos con entrega de torre | `r5k1/5ppp/8/8/8/8/4RPPP/4R1K1 w - - 0 1` | Td1 | Td1 | Te8+ | 1.Te8+ Txe8 (única defensa) 2.Txe8#; combinación (entrega 500 cp) |
+| Avanzado: mate en dos con jugada tranquila | `2k5/ppp5/1r6/4R3/8/2Q5/PPP2B2/2K5 w - - 0 1` | Axb6 | Axb6 | Te7 | 1.Te7 amenaza Dxc7#; 17 defensas, todas con mate: Dxc7# o, si se tapa c7 o el rey va a b8, Dh8# |
+
+**Verificación externa de los mates [medido, 18-dic-2026, contenedor, python-chess 2.0.0
+usado solo como árbitro fuera del repositorio, sin agregarlo como dependencia]:** por fuerza
+bruta, ninguna de las dos posiciones de Avanzado tiene mate en 1, y la única jugada que fuerza
+mate en 2 es la que elige el motor (`Te8+` y `Te7`). Para `Te7`, las 17 respuestas legales
+de las negras tienen al menos un mate en 1, y coinciden con las del motor (por ejemplo
+`c6 → Dh8#`, `Rb8 → Te8#` o `Dh8#`). La posición de `Te7` salió de un generador de
+posiciones al azar filtrado por el propio motor y confirmado con python-chess.
+
+**Guion para la demostración:**
+1. Asignación de tablero → elegir la posición en la lista (o pegar el FEN del profesor y
+   presionar Cargar) → Confirmar posición.
+2. Modo Asistente (nadie juega solo) → pestaña **Análisis**.
+3. Elegir el nivel y presionar **Analizar esta posición**. No se juega nada; se puede repetir
+   con los tres niveles para comparar. **Ver en grande** abre todas las alternativas y
+   defensas en una ventana aparte, para el proyector.
+4. Leer "Elegida" y "Por qué"; señalar en la tabla la línea esperada (Medio: el intercambio;
+   Avanzado: las defensas y la réplica que da mate).
+
+En el Modo Juego y el Modo Demo la pestaña se llena sola con el análisis de cada jugada del
+sistema.
 
 ## 7. Interfaz del motor hacia el resto del grupo (ya disponible en Python)
 
@@ -455,10 +541,13 @@ La interfaz del grupo (`interfaz_grafica/`, en Qt con PySide6) pide cinco funcio
 | `jaque(fen)` | Casilla del rey en jaque (morado) o `None` |
 | `resultado(historial)` | Mate, ahogado o triple repetición, con `clave_repeticion` (compara piezas, turno, enroques y al paso legal, no los contadores) |
 | `elegir(fen, nivel)` | `buscar(posicion, nivel, historial)` con el historial de la partida, para que las variantes vean la repetición; guarda el análisis |
+| `analizar(fen, nivel, historial)` (extra, 18-dic) | Lo mismo que `elegir`, pero devuelve un `Analisis` (datos de Python, sin objetos de C++) con la jugada, el porqué, las alternativas y las defensas. Lo usan la partida (en su hilo de cálculo) y la pestaña Análisis |
 
 Funciones extra (la interfaz las usa solo si existen): `traducir` (acepta `Cf3`, `O-O`,
 `exd5` además de `e2e4`), `validar` (Asignación de tablero: rechaza posiciones imposibles) y
-`ultimo_analisis()` (texto de las variantes para la pestaña Análisis).
+`ultimo_analisis()` (texto de las variantes). La pestaña **Análisis** (`interfaz/analisis.py`,
+18-dic) muestra el `Analisis` de cada jugada del sistema y tiene el botón "Analizar esta
+posición", que calcula en un hilo aparte sin jugar (sección 6.7).
 
 Cambios hechos al código del grupo, todos pequeños: `jugar` traduce la notación antes de
 validar el formato; `asignar` valida la posición; Saltar turno se rechaza con el rey en
@@ -475,6 +564,12 @@ rechazado por casilla atacada y por derecho perdido, captura, al paso y su caduc
 coronación con pregunta de pieza, pieza clavada, rey a casilla atacada, pieza propia, entrada
 en notación algebraica, mate del loco, ahogado, triple repetición, Saltar turno, Asignación
 inválida, Modo Juego en Avanzado y Modo Demo 3 contra 1 hasta el mate. 20 de 20 pasan.
+Desde el 18-dic, `interfaz_grafica/pruebas/test_analisis.py` agrega 13 pruebas: las seis
+posiciones de la sección 6.7 en cada nivel, la explicación de cada nivel, cargar una
+posición de prueba o un FEN (con al paso), un FEN mal escrito, comparar niveles sin jugar,
+las 17 defensas en la pestaña, el análisis después de una jugada del sistema y la ventana
+respondiendo mientras el Avanzado analiza. 33 de 33 pasan **[medido, 18-dic-2026, contenedor
+Linux, Python 3.13, PySide6 6.12.1]**.
 Durante un cálculo del Avanzado de 0,64 s, un temporizador de Qt de 10 ms se disparó 64 de
 64 veces: la ventana no se congela.
 
@@ -487,7 +582,7 @@ el al paso 3.
 | Fecha (avance) | Entregable del rol 5 | Estado |
 |---|---|---|
 | **Lun 21-dic** (Avance 1: arquitectura, interfaz, planificación) | Reglas, estado, FEN, asistente, notación, evaluación, búsqueda de los 3 niveles, módulo de Python, pruebas. Presentar: arquitectura (sección 3), hilos (6.5), esquema de los niveles (6.4) y la API para la interfaz (7). Entrada en la bitácora | Código hecho el 16-dic (adelantado). Falta: presentar, medir en la Pi y anotar la autorización C++ + Python |
-| 22-dic → **lun 4-ene** (Avance 2: microcontrolador y hardware del grupo) | Integrar `buscar` en la interfaz de Python (hilo + `Detener` + cola), panel de Análisis; medir tiempos en la Pi 5; primer ajuste de pesos con torneos | Conexión con la interfaz gráfica y primer ajuste de pesos hechos el 16-dic (sección 7.1). Falta: mostrar `ultimo_analisis()` en la pestaña Análisis y medir en la Pi 5. Ojo: 23-dic al 3-ene no hay lecciones; reservar días concretos |
+| 22-dic → **lun 4-ene** (Avance 2: microcontrolador y hardware del grupo) | Integrar `buscar` en la interfaz de Python (hilo + `Detener` + cola), panel de Análisis; medir tiempos en la Pi 5; primer ajuste de pesos con torneos | Conexión con la interfaz gráfica y primer ajuste de pesos hechos el 16-dic (sección 7.1). Pestaña Análisis y posiciones de prueba hechas el 18-dic (6.6, 6.7). Falta: medir en la Pi 5. Ojo: 23-dic al 3-ene no hay lecciones; reservar días concretos |
 | 5-ene → **mié 13-ene** (Avance 3: tablero y algoritmos) | Diagramas de flujo de cada nivel; explicar el algoritmo con las posiciones de la rúbrica; probar posiciones nuevas (el profesor traerá posiciones desconocidas) | Pendiente |
 | 14-ene → **mié 20-ene** (Avance 4: demostración integrada) | Modo Demo con las 9 combinaciones (lo arma la interfaz con `buscar`); pausar/reanudar durante el Avanzado; pruebas de integración y sus resultados | Pendiente |
 | 21-ene → **lun 1-feb** (entrega e informe IEEE) | Sección del motor en el informe (alternativas, justificación, resultados); ensayar la explicación con todo el grupo | Pendiente |
@@ -542,6 +637,5 @@ python -m unittest discover -s interfaz_grafica/pruebas          # pruebas de la
    esa versión **[medido, contenedor x86]**. Falta probarlo en la Pi.
 6. **Autorización para combinar C++ y Python.** Pedirla por escrito (correo o TecDigital) y
    anotarla en la bitácora, porque contradice el texto de la sección VII.
-7. **Pestaña Análisis.** La rúbrica pide mostrar las variantes analizadas; la interfaz todavía
-   no tiene ese panel. El texto ya está listo en `motor.ultimo_analisis()`: falta que quien
-   hace la interfaz lo muestre después de cada jugada del sistema.
+7. ~~**Pestaña Análisis.**~~ Resuelto el 18-dic: la interfaz tiene la pestaña, con las
+   alternativas, las defensas y el porqué (secciones 6.6 y 6.7).

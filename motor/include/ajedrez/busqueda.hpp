@@ -18,6 +18,8 @@
 //   - La búsqueda se puede cancelar desde otro hilo (Detener) para pausar el Modo Demo.
 //   - Devuelve TODAS las alternativas de la raíz con su valor exacto, la línea esperada y el
 //     desglose de la evaluación, para explicar la decisión ante el profesor.
+//   - Desde el nivel Medio, devuelve también TODAS las respuestas del rival a la jugada elegida
+//     con la réplica propia ("defensas"), para explicar, por ejemplo, un mate en dos.
 #pragma once
 
 #include <atomic>
@@ -76,6 +78,8 @@ struct VarianteAnalizada {
     int balanceInmediato = 0;          // material ganado con la propia jugada
     int materialMinimo = 0;            // peor balance de material a lo largo de la línea
     int materialFinal = 0;             // balance de material al final de la línea
+    int entrega = 0;                   // material entregado a propósito (<= 0): el rival captura
+                                       // la pieza que el bando que decide acaba de mover
     bool combinacion = false;          // entrega material y lo recupera con ganancia o mate
     std::string final;                 // "", "mate", "ahogado" o "triple repetición"
 };
@@ -93,9 +97,24 @@ struct ResultadoBusqueda {
     bool cancelada = false;            // se activó Detener: la interfaz debe descartar el resultado
     std::vector<VarianteAnalizada> alternativas;  // de mejor a peor
 
+    // Respuestas posibles del rival a la jugada elegida (solo si se buscó a 2 semijugadas o
+    // más). Cada una es una línea completa desde la raíz: elegida, defensa, réplica propia…
+    // El valor sigue siendo el del bando que decide. Orden: primero la mejor defensa para el
+    // rival (la que el motor espera), que vale lo mismo que la jugada elegida.
+    // Es una verificación para explicar la decisión: sus posiciones no se suman a "nodos".
+    std::vector<VarianteAnalizada> defensas;
+
     // Texto en español para la pestaña "Análisis" (todas las alternativas si max = 0).
     std::string explicacion(std::size_t maxAlternativas = 0) const;
+
+    // Por qué se eligió la jugada, en pocas frases: comparación con la siguiente alternativa,
+    // material inmediato (Básico), capturas cuyo beneficio se pierde tras la respuesta del
+    // rival (Medio y Avanzado), y mate o combinación con sus defensas (Avanzado).
+    std::string porQue() const;
 };
+
+// "+720 cp", "mate en 2" o "recibe mate en 1".
+std::string textoValor(int valor);
 
 // Busca la mejor jugada. "historial" son las claves de las posiciones ya jugadas en la
 // partida (incluida la actual), para detectar la triple repetición dentro de las variantes.

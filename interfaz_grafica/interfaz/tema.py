@@ -43,6 +43,13 @@ QCheckBox::indicator:checked {{ background: {TEXTO}; image: url("{(CARPETA / 'vi
 QSlider::groove:horizontal {{ height: 4px; background: {LINEA}; border-radius: 2px; }}
 QSlider::handle:horizontal {{ width: 18px; margin: -7px 0; border-radius: 9px; background: {TEXTO}; }}
 QTableWidget {{ background: transparent; border: none; }}
+QTabWidget::pane {{ border: none; border-top: 1px solid {LINEA}; }}
+QTabBar::tab {{ background: transparent; color: {SUAVE}; padding: 7px 16px; border: none;
+  border-bottom: 2px solid transparent; font-weight: 600; }}
+QTabBar::tab:selected {{ color: {TEXTO}; border-bottom-color: {TEXTO}; }}
+QTextBrowser {{ background: {FONDO}; border: 1px solid {LINEA}; border-radius: 6px; padding: 4px; }}
+QComboBox {{ background: {BOTON}; border: 1px solid {LINEA}; border-radius: 6px; padding: 8px 10px; }}
+QComboBox QAbstractItemView {{ background: {BOTON}; selection-background-color: #3A4A57; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; }}
 QScrollBar::handle:vertical {{ background: {LINEA}; border-radius: 5px; min-height: 30px; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ background: none; height: 0; }}
