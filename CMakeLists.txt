@@ -31,9 +31,9 @@ endif()
 
 add_subdirectory(motor)
 if(AJEDREZ_HERRAMIENTAS)
-  add_subdirectory(herramientas)
+  add_subdirectory(consola)
 endif()
 
 if(AJEDREZ_PYTHON)
-  add_subdirectory(python)
+  add_subdirectory(enlace_python)
 endif()

@@ -1,7 +1,7 @@
-# Módulo de Python "ajedrez" (pybind11). Resultado: build/python/ajedrez.<versión>.so
+# Módulo de Python "ajedrez" (pybind11). Resultado: build/enlace_python/ajedrez.<versión>.so
 #
 # Uso desde Python:
-#   PYTHONPATH=build/python python3 -c "import ajedrez; print(ajedrez.Posicion.inicial())"
+#   PYTHONPATH=build/enlace_python python3 -c "import ajedrez; print(ajedrez.Posicion.inicial())"
 #
 # pybind11 se busca instalado (con "pip install ." lo instala pip; con CMake a mano:
 # sudo apt install pybind11-dev python3-dev); si no está, se descarga de GitHub.
@@ -27,7 +27,7 @@ endif()
 
 if(AJEDREZ_PRUEBAS)
   add_test(NAME pruebas_python
-    COMMAND ${Python_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests -v)
+    COMMAND ${Python_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/pruebas -v)
   set_tests_properties(pruebas_python PROPERTIES
     ENVIRONMENT "PYTHONPATH=$<TARGET_FILE_DIR:ajedrez_python>")
 endif()

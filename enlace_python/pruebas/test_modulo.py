@@ -2,7 +2,7 @@
 
 Comprueban que la interfaz en Python ve las mismas reglas que las pruebas de C++.
 Se ejecutan con ctest, o a mano:
-    PYTHONPATH=build/python python3 -m unittest discover -s python/tests -v
+    PYTHONPATH=build/enlace_python python3 -m unittest discover -s enlace_python/pruebas -v
 """
 import threading
 import unittest
@@ -126,7 +126,7 @@ class PruebasNiveles(unittest.TestCase):
 
 
 class PruebasParaLaInterfaz(unittest.TestCase):
-    """Funciones que usa carcasa/motor.py (la interfaz trabaja con FEN)."""
+    """Funciones que usa interfaz_grafica/conexion_motor.py (la interfaz trabaja con FEN)."""
 
     def test_aplicar_desde_fen(self):
         p = ajedrez.Posicion.desde_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1")
