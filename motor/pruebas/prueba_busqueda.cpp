@@ -1,7 +1,9 @@
 // Pruebas de la búsqueda por nivel, con las situaciones que pide la rúbrica (sección X):
 //   Básico   captura ventajosa de una dama desprotegida, comparada con otra captura.
 //   Medio    captura cuyo beneficio se pierde tras la respuesta del rival.
-//   Avanzado mate forzado en dos jugadas (3 semijugadas) y su combinación.
+//   Avanzado mate forzado en dos jugadas (3 semijugadas), sus defensas y su combinación.
+// Cada situación tiene una versión sencilla y una "de partida"; las mismas posiciones están en
+// interfaz_grafica/interfaz/posiciones_prueba.py para cargarlas en la demostración.
 // Además: cancelación desde otro hilo, límite de tiempo, mate/ahogado/repetición en las
 // variantes y determinismo.
 #include "ajedrez/busqueda.hpp"
@@ -84,8 +86,102 @@ PRUEBA(avanzado_resuelve_mate_en_dos) {
         VERIFICAR_IGUAL(v.lineaSan[2], std::string("Txe8#"));
     }
 
+    // Es una combinación: el rival captura la torre que acaba de llegar a e8 (entrega 500 cp).
+    VERIFICAR_IGUAL(v.entrega, -500);
+    // Defensas: el rival tiene una sola respuesta legal, Txe8, y la réplica Txe8# da mate.
+    VERIFICAR_IGUAL(r.defensas.size(), std::size_t{1});
+    if (r.defensas.size() == 1) {
+        VERIFICAR_IGUAL(r.defensas[0].lineaSan.size(), std::size_t{3});
+        VERIFICAR_IGUAL(r.defensas[0].final, std::string("mate"));
+        VERIFICAR_IGUAL(r.defensas[0].valor, r.valor);
+    }
+    VERIFICAR(r.porQue().find("combinación") != std::string::npos);
+
     const ResultadoBusqueda medio = buscarNivel(p, Nivel::Medio);
     VERIFICAR(!esValorDeMate(medio.valor));
+}
+
+// --- Versiones "de partida" de las tres pruebas (más piezas y más alternativas) ------------
+
+PRUEBA(basico_dama_desprotegida_en_la_apertura) {
+    // La dama negra en d5 no tiene defensa y el caballo de c3 la ataca. Otra captura posible:
+    // el caballo de e5 (dxe5 o Cxe5, +320). El Básico compara el material inmediato.
+    const Posicion p = fen("r1b1kb1r/ppp2ppp/8/3qn3/3P4/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 0 7");
+    for (Nivel n : {Nivel::Basico, Nivel::Medio, Nivel::Avanzado}) VERIFICAR_IGUAL(buscarNivel(p, n).mejorSan, std::string("Cxd5"));
+    const ResultadoBusqueda r = buscarNivel(p, Nivel::Basico);
+    VERIFICAR_IGUAL(r.alternativas.front().balanceInmediato, 900);
+    if (const auto* peon = alternativa(r, "d4e5")) {
+        VERIFICAR_IGUAL(peon->balanceInmediato, 320);
+        VERIFICAR_IGUAL(r.valor - peon->valor, 900 - 320);  // la diferencia es solo de material
+    }
+    VERIFICAR(r.defensas.empty());  // con una semijugada no se mira la respuesta del rival
+    const std::string porQue = r.porQue();
+    VERIFICAR(porQue.find("gana +900 cp") != std::string::npos);
+    VERIFICAR(porQue.find("gana +320 cp") != std::string::npos);
+}
+
+PRUEBA(medio_torre_defendida_y_alternativa_preferida) {
+    // Dxd8+ gana una torre (+500), pero el alfil de g5 recaptura la dama (Axd8): -400.
+    // Cxg5 gana el alfil, pero deja la dama en d2 al alcance de la torre (Txd2).
+    // Dxg5 gana el mismo alfil y saca la dama del ataque: es la alternativa preferida.
+    const Posicion p = fen("3r2k1/pp3ppp/2n5/6b1/8/2P2N1P/PP1Q1PP1/6K1 w - - 0 1");
+    VERIFICAR_IGUAL(buscarNivel(p, Nivel::Basico).mejorSan, std::string("Dxd8+"));
+
+    const ResultadoBusqueda r = buscarNivel(p, Nivel::Medio);
+    VERIFICAR_IGUAL(r.mejorSan, std::string("Dxg5"));
+    VERIFICAR_IGUAL(r.alternativas.front().materialFinal, 330);
+    if (const auto* torre = alternativa(r, "d2d8")) {
+        VERIFICAR_IGUAL(torre->balanceInmediato, 500);
+        VERIFICAR_IGUAL(torre->materialFinal, -400);
+        VERIFICAR_IGUAL(torre->lineaSan.size(), std::size_t{2});
+        if (torre->lineaSan.size() == 2) VERIFICAR_IGUAL(torre->lineaSan[1], std::string("Axd8"));
+        VERIFICAR(torre->valor < r.valor);
+    }
+    if (const auto* caballo = alternativa(r, "f3g5")) {
+        VERIFICAR_IGUAL(caballo->materialFinal, 330 - 900);
+        if (caballo->lineaSan.size() == 2) VERIFICAR_IGUAL(caballo->lineaSan[1], std::string("Txd2"));
+    }
+    // El Medio considera todas las respuestas del rival a Dxg5; la peor para nosotros es la esperada.
+    VERIFICAR_IGUAL(r.defensas.size(), generarLegales(p.aplicar(r.mejor)).size());
+    if (!r.defensas.empty()) VERIFICAR_IGUAL(r.defensas.front().valor, r.valor);
+    VERIFICAR(r.porQue().find("Se descartó Dxd8+") != std::string::npos);
+
+    VERIFICAR_IGUAL(buscarNivel(p, Nivel::Avanzado).mejorSan, std::string("Dxg5"));
+}
+
+PRUEBA(avanzado_mate_en_dos_con_jugada_tranquila) {
+    // 1.Te7! no da jaque: amenaza Dxc7#. Las 17 respuestas de las negras pierden: la mayoría
+    // con Dxc7#; si las negras cubren c7 (c6, c5, Tc6) o el rey va a b8, Dh8#.
+    // El Básico y el Medio no ven el mate y ganan la torre con Axb6.
+    const Posicion p = fen("2k5/ppp5/1r6/4R3/8/2Q5/PPP2B2/2K5 w - - 0 1");
+    VERIFICAR_IGUAL(buscarNivel(p, Nivel::Basico).mejorSan, std::string("Axb6"));
+    VERIFICAR_IGUAL(buscarNivel(p, Nivel::Medio).mejorSan, std::string("Axb6"));
+
+    const ResultadoBusqueda r = buscarNivel(p, Nivel::Avanzado);
+    VERIFICAR_IGUAL(r.mejorSan, std::string("Te7"));
+    VERIFICAR_IGUAL(jugadasHastaMate(r.valor), 2);
+    VERIFICAR(!esValorDeMate(r.alternativas[1].valor));   // la clave es única
+    VERIFICAR(!r.alternativas.front().combinacion);      // no entrega material
+    VERIFICAR_IGUAL(r.defensas.size(), std::size_t{17});
+    for (const VarianteAnalizada& d : r.defensas) {
+        VERIFICAR_IGUAL(d.valor, r.valor);              // todas terminan en mate en 2
+        VERIFICAR_IGUAL(d.final, std::string("mate"));
+        VERIFICAR_IGUAL(d.lineaSan.size(), std::size_t{3});
+        if (d.lineaSan.size() == 3 && d.lineaSan[1] == "c6") VERIFICAR_IGUAL(d.lineaSan[2], std::string("Dh8#"));
+    }
+    VERIFICAR(r.porQue().find("17 respuestas legales y todas terminan en mate") != std::string::npos);
+}
+
+PRUEBA(basico_no_analiza_defensas_y_medio_si) {
+    const Posicion p = Posicion::inicial();
+    VERIFICAR(buscarNivel(p, Nivel::Basico).defensas.empty());
+    const ResultadoBusqueda m = buscarNivel(p, Nivel::Medio);
+    VERIFICAR_IGUAL(m.defensas.size(), std::size_t{20});
+    if (!m.defensas.empty()) {
+        VERIFICAR_IGUAL(m.defensas.front().valor, m.valor);
+        // En un empate va primero la respuesta de la línea esperada.
+        VERIFICAR(m.defensas.front().linea[1] == m.alternativas.front().linea[1]);
+    }
 }
 
 PRUEBA(mate_en_una_lo_ve_hasta_el_basico) {

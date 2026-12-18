@@ -109,6 +109,26 @@ class PruebasNiveles(unittest.TestCase):
         self.assertEqual(mejor.final, "mate")
         self.assertTrue(mejor.combinacion)
 
+    def test_defensas_y_por_que_del_mate_en_dos(self):
+        # 1.Te7 (sin jaque) amenaza Dxc7#: las 17 respuestas de las negras reciben mate.
+        pos = ajedrez.Posicion.desde_fen("2k5/ppp5/1r6/4R3/8/2Q5/PPP2B2/2K5 w - - 0 1")
+        r = ajedrez.buscar(pos, ajedrez.Nivel.AVANZADO)
+        self.assertEqual(r.mejor_san, "Te7")
+        self.assertEqual(ajedrez.texto_valor(r.valor), "mate en 2")
+        self.assertEqual(len(r.defensas), len(pos.aplicar(r.mejor).jugadas_legales()))
+        for d in r.defensas:
+            self.assertEqual(d.linea_san[0], "Te7")
+            self.assertTrue(d.linea_san[-1].endswith("#"))
+            self.assertEqual(d.final, "mate")
+        self.assertIn("todas terminan en mate", r.por_que())
+        self.assertIn("Defensas del rival a Te7", r.explicacion())
+        self.assertEqual(r.alternativas[0].entrega, 0)   # no entrega material: no es combinación
+
+    def test_basico_no_tiene_defensas(self):
+        r = ajedrez.buscar(ajedrez.Partida(), ajedrez.Nivel.BASICO)
+        self.assertEqual(len(r.defensas), 0)
+        self.assertIn("Con una semijugada", r.por_que())
+
     def test_pausar_desde_la_interfaz(self):
         # Lo que hará el botón Pausar: activar la bandera mientras el motor calcula en otro hilo.
         partida = ajedrez.Partida()
