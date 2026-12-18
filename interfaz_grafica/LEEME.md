@@ -40,6 +40,16 @@ Extras que la interfaz usa si existen:
 | `analizar(fen, nivel, historial)` | Lo mismo que `elegir`, pero devuelve un `Analisis` con la jugada, el porqué, las alternativas y las defensas del rival (pestaña Análisis) |
 | `ultimo_analisis()` | Texto con las variantes del último análisis (el mismo que da `ajedrez_cli analizar`) |
 
+## Asignación de tablero: poner y quitar piezas
+
+Se elige una pieza de la paleta y cada clic en el tablero la pone. Para quitar piezas una por
+una está el **borrador** (la goma, a la derecha de la paleta): con el borrador elegido, cada clic
+sobre una pieza la quita, y la pieza que se va a borrar se resalta en rojo al pasar el ratón.
+El clic derecho sobre una pieza también la quita. En los dos casos el clic cuenta solo dentro de
+la zona de la pieza: un cuadrado centrado en la casilla, de 75 % de su lado (`ZONA_PIEZA` en
+`interfaz/tablero.py`); un clic en el borde de la casilla no borra nada. Elegir una pieza deja
+el borrador, y elegir el borrador suelta la pieza.
+
 ## Pestaña Análisis y posiciones de prueba
 
 A la derecha, debajo de los controles, hay dos pestañas: **Jugadas** y **Análisis**. La
@@ -61,6 +71,6 @@ de Cargar hay que presionar Confirmar posición. El guion de la demostración es
     python -m unittest discover -s interfaz_grafica/pruebas
 
 Manejan la ventana real (clics, cuadro de texto, botones) y revisan enroques, capturas, al
-paso, coronación, clavadas, jaque, mate, ahogado, triple repetición, Saltar turno, Asignación,
-Modo Juego y Modo Demo (`test_interfaz.py`), y la pestaña Análisis con las posiciones de
-prueba (`test_analisis.py`). En Linux sin pantalla: `QT_QPA_PLATFORM=offscreen`.
+paso, coronación, clavadas, jaque, mate, ahogado, triple repetición, Saltar turno, Asignación
+(con el borrador y la zona de 75 % para quitar piezas), Modo Juego y Modo Demo
+(`test_interfaz.py`), y la pestaña Análisis con las posiciones de prueba (`test_analisis.py`). En Linux sin pantalla: `QT_QPA_PLATFORM=offscreen`.

@@ -2,8 +2,8 @@
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QGridLayout,
-                               QHBoxLayout, QHeaderView, QLineEdit, QMainWindow, QPushButton, QSlider,
-                               QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
+                               QHBoxLayout, QHeaderView, QLineEdit, QMainWindow, QPushButton, QSizePolicy,
+                               QSlider, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from . import posicion
 from . import tema as T
@@ -11,7 +11,7 @@ from .analisis import PanelAnalisis
 from .controles import Jugador, MatrizLED, Opciones, boton, columna, fila, texto
 from .partida import NIVELES
 from .posiciones_prueba import POSICIONES
-from .tablero import Tablero, imagen_pieza
+from .tablero import Tablero, imagen_pieza, imagen_svg
 
 MODOS = {"asignacion": "Asignación de tablero", "asistente": "Modo Asistente",
          "juego": "Modo Juego", "demo": "Modo Demo"}
@@ -26,6 +26,7 @@ class Ventana(QMainWindow):
         self.setMinimumSize(1120, 680)
         self.borrador, self.turno_borrador = posicion.leer(partida.base)
         self.pieza_elegida = None
+        self.borrando = False      # Asignación: el borrador está elegido
         self._aviso = ("", False)
 
         fondo = QWidget(objectName="fondo")
@@ -43,6 +44,7 @@ class Ventana(QMainWindow):
         partida.promocion.connect(self.tablero.preguntar_corona)
         self.tablero.clic.connect(self._clic)
         self.tablero.clic_derecho.connect(self._clic_derecho)
+        self.tablero.quitar.connect(self._quitar)
         self.tablero.coronar.connect(lambda j: partida.jugar(j) if j else partida.soltar())
         QShortcut(QKeySequence("Left"), self, lambda: partida.ver(partida.vista - 1))
         QShortcut(QKeySequence("Right"), self, lambda: partida.ver(partida.vista + 1))
@@ -134,6 +136,18 @@ class Ventana(QMainWindow):
             b.clicked.connect(lambda _, x=pieza: self._elegir_pieza(x))
             self.botones_pieza[pieza] = b
             g.addWidget(b, i // 6, i % 6)
+        # Borrador: ocupa las dos filas, a la derecha de las piezas.
+        self.b_borrador = QPushButton(objectName="pieza")
+        self.b_borrador.setCheckable(True)
+        self.b_borrador.setIcon(QIcon(imagen_svg("borrador.svg", 76)))
+        self.b_borrador.setIconSize(QSize(34, 34))
+        self.b_borrador.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        self.b_borrador.setToolTip("Borrador: hacé clic sobre una pieza para quitarla")
+        self.b_borrador.setAccessibleName("Borrador")
+        self.b_borrador.clicked.connect(self._elegir_borrador)
+        g.addWidget(self.b_borrador, 0, 6, 2, 1)
+        for c in range(7):
+            g.setColumnStretch(c, 1)
 
         self.op_turno = Opciones([("Mueven blancas", "w"), ("Mueven negras", "b")], "w")
         self.op_turno.cambiado.connect(self._cambiar_turno)
@@ -155,7 +169,8 @@ class Ventana(QMainWindow):
         self.campo_fen.returnPressed.connect(self._cargar_fen)
         return columna(
             texto("Posición de partida", "titulo"), rejilla,
-            texto("Elegí una pieza y hacé clic en el tablero. Clic derecho: borrar.", "suave", True),
+            texto("Elegí una pieza y hacé clic en el tablero. Para quitar una: el borrador, o clic "
+                  "derecho sobre la pieza.", "suave", True),
             fila(boton("Posición inicial", lambda: self._cargar_borrador(posicion.INICIAL)),
                  boton("Vaciar", lambda: self._cargar_borrador(posicion.escribir({}, "w")))),
             self.pruebas, fila(self.campo_fen, boton("Cargar", self._cargar_fen)),
@@ -236,21 +251,35 @@ class Ventana(QMainWindow):
             self.borrador[casilla] = self.pieza_elegida
             self.refrescar()
 
-    def _clic_derecho(self, casilla):
+    def _clic_derecho(self, _casilla):
+        # En Asignación el clic derecho sobre una pieza la quita (señal `quitar` del tablero).
+        if self.p.modo != "asignacion":
+            self.p.soltar()
+
+    def _quitar(self, casilla):
+        """Asignación de tablero: borra la pieza de `casilla` (borrador o clic derecho)."""
         if self.p.modo == "asignacion":
             self.borrador.pop(casilla, None)
             self.refrescar()
-        else:
-            self.p.soltar()
 
     def _clic_lista(self, f, col):
         if col:
             self.p.ver(2 * f + col - self._empieza_negras())
 
     def _elegir_pieza(self, pieza):
-        self.pieza_elegida = pieza
+        self.pieza_elegida, self.borrando = pieza, False
         for x, b in self.botones_pieza.items():
             b.setChecked(x == pieza)
+        self.b_borrador.setChecked(False)
+        self.refrescar()
+
+    def _elegir_borrador(self):
+        """Con el borrador, cada clic sobre una pieza la quita. Se deja eligiendo una pieza."""
+        self.pieza_elegida, self.borrando = None, True
+        for b in self.botones_pieza.values():
+            b.setChecked(False)
+        self.b_borrador.setChecked(True)
+        self.refrescar()
 
     def _cambiar_turno(self, t):
         self.turno_borrador = t
@@ -310,7 +339,8 @@ class Ventana(QMainWindow):
         ultima = p.jugadas[p.vista - 1] if p.vista else None
         girado = p.modo == "juego" and p.humano == "b"
         self.tablero.mostrar(piezas, p.marcas, p.seleccion, jaque,
-                             (ultima[:2], ultima[2:4]) if ultima else None, girado)
+                             (ultima[:2], ultima[2:4]) if ultima else None, girado,
+                             editando=editando, borrando=self.borrando)
         self.matriz.mostrar(piezas, p.marcas, p.seleccion, jaque)
         self._mostrar_estado()
 
