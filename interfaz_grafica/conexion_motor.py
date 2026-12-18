@@ -7,8 +7,11 @@ todo se le pregunta al motor en C++ (carpeta motor/ del repositorio).
 Instalar el motor (una vez), desde la raíz del repositorio:
     python -m pip install .
 """
+from __future__ import annotations
+
 import os
 import sys
+from dataclasses import dataclass, field
 
 try:
     import ajedrez
@@ -106,12 +109,78 @@ def elegir(fen, nivel):
 
     Corre en un hilo aparte. El cálculo en C++ suelta el GIL, así la ventana sigue respondiendo.
     """
+    return analizar(fen, nivel).jugada
+
+
+# ------------------------------------------------------------------ pestaña Análisis
+@dataclass
+class Variante:
+    """Una línea analizada, lista para mostrar en la pestaña Análisis."""
+    jugada: str          # la jugada que se compara, en notación algebraica ("Cxd5", o la defensa "Txe8")
+    valor: str           # "+720 cp", "mate en 2" (siempre para el bando que decide)
+    cp: int              # el mismo valor como número (centipeones; un mate vale cerca de 100000)
+    linea: str           # línea esperada completa: "Te8+ Txe8 Txe8#"
+    detalle: str         # desglose de la evaluación al final de la línea y notas
+
+
+@dataclass
+class Analisis:
+    """Lo que analizó el motor para decidir una jugada, sin objetos de C++ (se puede guardar)."""
+    fen: str
+    nivel: int           # 1 Básico, 2 Medio, 3 Avanzado
+    nombre_nivel: str
+    bando: str           # "blancas" o "negras": quién decide
+    profundidad: int     # semijugadas completas
+    posiciones: int      # posiciones visitadas por la búsqueda
+    segundos: float
+    cancelado: bool
+    jugada: str | None   # "e2e4", lo que se juega; None si no hay jugadas legales
+    san: str             # la misma jugada en notación algebraica: "e4"
+    valor: str
+    por_que: str         # explicación breve de la elección
+    texto: str           # explicación completa (la misma que da ajedrez_cli analizar)
+    alternativas: list = field(default_factory=list)  # [Variante], de mejor a peor
+    defensas: list = field(default_factory=list)      # [Variante]: respuestas del rival a la elegida
+
+
+def _detalle(v):
+    notas = [v.hoja.texto()]
+    if v.balance_inmediato:
+        notas.append(f"balance inmediato {v.balance_inmediato:+d}")
+    if v.final:
+        notas.append(f"termina en {v.final}")
+    if v.combinacion:
+        notas.append(f"combinación (entrega {-v.entrega} cp)")
+    return " | ".join(notas)
+
+
+def _variante(v, desde=0):
+    return Variante(v.linea_san[desde], ajedrez.texto_valor(v.valor), v.valor, " ".join(v.linea_san), _detalle(v))
+
+
+def analizar(fen, nivel, historial=None):
+    """Busca la jugada del `nivel` en `fen` y devuelve un Analisis con las variantes.
+
+    `historial`: FEN de la partida hasta `fen` (para ver la triple repetición dentro de las
+    variantes). Si no se da, se usa el último que recibió resultado(). No juega nada.
+    Llamarla desde un hilo aparte: el cálculo en C++ suelta el GIL.
+    """
     global _analisis
     pos = _posicion(fen)
-    previas = _historial if _historial and _historial[-1] == fen else [fen]
+    if historial is None:
+        historial = _historial
+    previas = list(historial) if historial and historial[-1] == fen else [fen]
     r = _motor().buscar(pos, ajedrez.Nivel(int(nivel)), [_posicion(f) for f in previas])
     _analisis = r
-    return r.mejor.texto() if r.hay_jugada else None
+    return Analisis(
+        fen=fen, nivel=int(nivel), nombre_nivel=ajedrez.nombre_nivel(r.nivel),
+        bando="blancas" if r.bando == ajedrez.Color.BLANCO else "negras",
+        profundidad=r.profundidad, posiciones=r.nodos, segundos=r.segundos, cancelado=r.cancelada,
+        jugada=r.mejor.texto() if r.hay_jugada else None, san=r.mejor_san,
+        valor=ajedrez.texto_valor(r.valor) if r.hay_jugada else "",
+        por_que=r.por_que(), texto=r.explicacion(),
+        alternativas=[_variante(v) for v in r.alternativas],
+        defensas=[_variante(v, 1) for v in r.defensas])
 
 
 # ------------------------------------------------------------- funciones opcionales extra

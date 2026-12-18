@@ -1,14 +1,16 @@
 """Ventana principal: menú a la izquierda, tablero al centro y controles a la derecha."""
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QGridLayout, QHBoxLayout,
-                               QHeaderView, QLineEdit, QMainWindow, QPushButton, QSlider, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QGridLayout,
+                               QHBoxLayout, QHeaderView, QLineEdit, QMainWindow, QPushButton, QSlider,
+                               QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from . import posicion
 from . import tema as T
+from .analisis import PanelAnalisis
 from .controles import Jugador, MatrizLED, Opciones, boton, columna, fila, texto
 from .partida import NIVELES
+from .posiciones_prueba import POSICIONES
 from .tablero import Tablero, imagen_pieza
 
 MODOS = {"asignacion": "Asignación de tablero", "asistente": "Modo Asistente",
@@ -93,8 +95,12 @@ class Ventana(QMainWindow):
                        "juego": self._controles_juego(), "demo": self._controles_demo()}
         for g in self.grupos.values():
             caja.addWidget(g)
-        self.lista = self._crear_lista()
-        caja.addWidget(self.lista, 1)
+        # Abajo, dos pestañas: la lista de jugadas y el análisis del motor.
+        self.pestanas = QTabWidget()
+        self.pestanas.addTab(self._crear_lista(), "Jugadas")
+        self.analisis = PanelAnalisis(self.p)
+        self.pestanas.addTab(self.analisis, "Análisis")
+        caja.addWidget(self.pestanas, 1)
         caja.addStretch(0)
         return panel
 
@@ -109,7 +115,9 @@ class Ventana(QMainWindow):
         self.tabla.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.tabla.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.tabla.cellClicked.connect(self._clic_lista)
-        return columna(texto("Jugadas", "seccion"), self.ayuda_lista, self.tabla)
+        lista = columna(self.ayuda_lista, self.tabla)
+        lista.layout().setContentsMargins(0, 8, 0, 0)
+        return lista
 
     # ------------------------------------------------- controles por modalidad
     def _controles_asignacion(self):
@@ -135,11 +143,22 @@ class Ventana(QMainWindow):
             c.setChecked(True)
         self.al_paso = QLineEdit()
         self.al_paso.setPlaceholderText("Casilla, por ejemplo d6")
+
+        # Posiciones de prueba de la demostración, o cualquier FEN (las que traiga el profesor).
+        self.pruebas = QComboBox()
+        self.pruebas.addItem("Posiciones de prueba…")
+        for prueba in POSICIONES:
+            self.pruebas.addItem(prueba.nombre)
+        self.pruebas.activated.connect(self._elegir_prueba)
+        self.campo_fen = QLineEdit()
+        self.campo_fen.setPlaceholderText("O pegá un FEN")
+        self.campo_fen.returnPressed.connect(self._cargar_fen)
         return columna(
             texto("Posición de partida", "titulo"), rejilla,
             texto("Elegí una pieza y hacé clic en el tablero. Clic derecho: borrar.", "suave", True),
             fila(boton("Posición inicial", lambda: self._cargar_borrador(posicion.INICIAL)),
                  boton("Vaciar", lambda: self._cargar_borrador(posicion.escribir({}, "w")))),
+            self.pruebas, fila(self.campo_fen, boton("Cargar", self._cargar_fen)),
             self.op_turno, texto("Derechos de enroque", "seccion"),
             fila(self.enroques["K"], self.enroques["Q"]), fila(self.enroques["k"], self.enroques["q"]),
             fila(texto("Captura al paso", "seccion"), self.al_paso),
@@ -239,11 +258,31 @@ class Ventana(QMainWindow):
 
     def _cargar_borrador(self, fen):
         self.borrador, self.turno_borrador = posicion.leer(fen)
+        partes = fen.split() + ["-", "-"]
         self.op_turno.poner(self.turno_borrador)
         for k, c in self.enroques.items():
-            c.setChecked(k in fen.split()[2])
-        self.al_paso.clear()
+            c.setChecked(k in partes[2])
+        self.al_paso.setText("" if partes[3] == "-" else partes[3])
         self.refrescar()
+
+    def _elegir_prueba(self, indice):
+        """Lleva la posición de prueba al tablero y deja elegido su nivel en la pestaña Análisis."""
+        if indice <= 0:
+            return
+        prueba = POSICIONES[indice - 1]
+        self.campo_fen.setText(prueba.fen)
+        self.analisis.nivel.poner(prueba.nivel)
+        self._cargar_fen()
+
+    def _cargar_fen(self):
+        """Pone en el tablero el FEN escrito. Falta presionar Confirmar posición."""
+        fen = " ".join(self.campo_fen.text().split())
+        try:
+            self._cargar_borrador(fen)
+        except ValueError as e:
+            self._mostrar_aviso(str(e), True)
+            return
+        self._mostrar_aviso("Posición cargada. Revisala y presioná Confirmar posición.", False)
 
     def _confirmar(self):
         enroque = "".join(k for k, c in self.enroques.items() if c.isChecked())
@@ -286,7 +325,7 @@ class Ventana(QMainWindow):
 
         for modo, grupo in self.grupos.items():
             grupo.setVisible(modo == p.modo)
-        self.lista.setVisible(not editando)
+        self.pestanas.setVisible(not editando)
         lista = p.fase == "lista"
         self.juego_ajustes.setVisible(lista)
         self.juego_partida.setVisible(not lista)

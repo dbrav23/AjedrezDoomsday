@@ -17,7 +17,8 @@ class Partida(QObject):
     aviso = Signal(str, bool)            # mensaje, ¿es error?
     movida = Signal(str, str)            # animar de una casilla a otra
     promocion = Signal(str, str)         # preguntar qué pieza corona
-    _respuesta = Signal(int, object, str)
+    analizado = Signal(object)           # cómo decidió el sistema (motor.Analisis), para la pestaña Análisis
+    _respuesta = Signal(int, object, str, object)
 
     def __init__(self):
         super().__init__()
@@ -160,14 +161,20 @@ class Partida(QObject):
     def _calcular(self, numero, fen, nivel):
         # Corre en otro hilo. La respuesta vuelve a la ventana con una señal.
         try:
-            self._respuesta.emit(numero, motor.elegir(fen, nivel), "")
+            if hasattr(motor, "analizar"):   # jugada y variantes analizadas
+                analisis = motor.analizar(fen, nivel)
+                self._respuesta.emit(numero, analisis.jugada, "", analisis)
+            else:
+                self._respuesta.emit(numero, motor.elegir(fen, nivel), "", None)
         except Exception as e:
-            self._respuesta.emit(numero, None, f"Error en motor.elegir: {e}")
+            self._respuesta.emit(numero, None, f"Error en motor.elegir: {e}", None)
 
-    def _recibir(self, numero, jugada, error):
+    def _recibir(self, numero, jugada, error, analisis):
         if numero != self._calculo:
             return                       # respuesta de una partida anterior
         self.calculando = False
+        if analisis is not None:
+            self.analizado.emit(analisis)
         if jugada is None:
             self._falta_motor(error)
         elif self.fase == "pausada":
