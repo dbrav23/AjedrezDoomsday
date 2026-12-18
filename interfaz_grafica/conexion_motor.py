@@ -1,4 +1,4 @@
-"""Motor de ajedrez de la carcasa: conecta la interfaz con el motor en C++ (módulo `ajedrez`).
+"""Conexión con el motor: une la interfaz con el motor en C++ (módulo `ajedrez`).
 
 La interfaz llama a estas funciones. Las posiciones se pasan en FEN y las jugadas como
 "e2e4" (con promoción: "e7e8q", usando q, r, b o n). Ninguna regla se programa aquí:
@@ -14,9 +14,9 @@ try:
     import ajedrez
 except ImportError:
     # Si se compiló con CMake (cmake -S . -B build -DAJEDREZ_PYTHON=ON) en vez de pip, el
-    # módulo queda en build/python (o build/python/Release en Windows con Visual Studio).
+    # módulo queda en build/enlace_python (o build/enlace_python/Release en Windows con Visual Studio).
     _raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    for _carpeta in ("build/python", "build/python/Release", "build/python/Debug"):
+    for _carpeta in ("build/enlace_python", "build/enlace_python/Release", "build/enlace_python/Debug"):
         sys.path.append(os.path.join(_raiz, _carpeta))
     try:
         import ajedrez

@@ -5,7 +5,7 @@ import time
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-import motor
+import conexion_motor as motor  # puente con el motor en C++ (conexion_motor.py)
 from . import posicion
 
 NIVELES = {1: "Básico", 2: "Medio", 3: "Avanzado"}

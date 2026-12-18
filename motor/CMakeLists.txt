@@ -24,14 +24,14 @@ endif()
 
 if(AJEDREZ_PRUEBAS)
   add_executable(pruebas_motor
-    tests/main.cpp
-    tests/prueba_posicion.cpp
-    tests/prueba_generador.cpp
-    tests/prueba_partida.cpp
-    tests/prueba_asistente.cpp
-    tests/prueba_notacion.cpp
-    tests/prueba_evaluacion.cpp
-    tests/prueba_busqueda.cpp
+    pruebas/main.cpp
+    pruebas/prueba_posicion.cpp
+    pruebas/prueba_generador.cpp
+    pruebas/prueba_partida.cpp
+    pruebas/prueba_asistente.cpp
+    pruebas/prueba_notacion.cpp
+    pruebas/prueba_evaluacion.cpp
+    pruebas/prueba_busqueda.cpp
   )
   target_link_libraries(pruebas_motor PRIVATE ajedrez_motor)
   add_test(NAME pruebas_motor COMMAND pruebas_motor)

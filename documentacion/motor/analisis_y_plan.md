@@ -43,7 +43,7 @@ bitácora con fecha y, si es posible, por escrito). Reparto acordado:
   modalidades.
 
 **Cómo se conectan.** Se compila el motor como un **módulo de Python** con pybind11
-(`python/ajedrez_py.cpp`). Desde Python se usa como cualquier biblioteca:
+(`enlace_python/ajedrez_py.cpp`). Desde Python se usa como cualquier biblioteca:
 
 ```python
 import ajedrez
@@ -90,9 +90,9 @@ Módulos (carpeta `motor/`):
 | `evaluacion` | hecho | Criterios por nivel (material, amenazas, seguridad del rey, movilidad, control, desarrollo), con desglose |
 | `busqueda` | hecho | Negamax con poda alfa-beta y quiescencia, cancelación (`Detener`), traza de variantes |
 
-Además, `python/` contiene el módulo de Python `ajedrez`, que expone todo lo anterior
-(`Posicion`, `Partida`, Asistente, notación, evaluación y `buscar`), y `carcasa/` es la
-interfaz gráfica del grupo (PySide6), conectada al motor por `carcasa/motor.py` (sección 7.1).
+Además, `enlace_python/` contiene el módulo de Python `ajedrez`, que expone todo lo anterior
+(`Posicion`, `Partida`, Asistente, notación, evaluación y `buscar`), y `interfaz_grafica/` es la
+interfaz gráfica del grupo (PySide6), conectada al motor por `interfaz_grafica/conexion_motor.py` (sección 7.1).
 
 La biblioteca `ajedrez_motor` **no depende de la interfaz ni del puerto serie**: se compila y
 se prueba sola en cualquier PC (Windows, Linux) y en la Pi.
@@ -157,7 +157,7 @@ Costo: copiar 64 casillas + 5 campos por nodo. A profundidad 3 es despreciable (
   ≈ 42 875 + 35² + 35 + 1 ≈ 44 100 generaciones → 44 100 / 0,69 × 10⁶ ≈ 0,064 s en el
   contenedor. Alfa-beta lo reduce todavía más.
 - **[pendiente]** El mismo perft en la Raspberry Pi 5 del grupo
-  (`./build/herramientas/ajedrez_cli perft 5`). Se espera que sea más lenta que el
+  (`./build/consola/ajedrez_cli perft 5`). Se espera que sea más lenta que el
   contenedor, pero el margen es de más de un orden de magnitud.
 
 **Tiempos reales de la búsqueda.** La estimación anterior solo contaba generaciones de
@@ -180,7 +180,7 @@ jugadas de ambos bandos (movilidad) y consulta 128 veces si una casilla está at
   (Primera medición, antes del ajuste: Avanzado con 101 decisiones, mediana 0,26 s y
   máximo 2,85 s.)
 
-- **[pendiente]** Repetir en la Raspberry Pi 5: `./build/herramientas/ajedrez_cli demo
+- **[pendiente]** Repetir en la Raspberry Pi 5: `./build/consola/ajedrez_cli demo
   avanzado avanzado 40`. Si el máximo resulta demasiado largo para la demo, hay dos perillas
   sin tocar el código: `profundidad_maxima`/`tiempo_maximo_ms` en `buscar` (para pensar más) y,
   para pensar menos, optimizar la evaluación (sección 10).
@@ -443,12 +443,12 @@ threading.Thread(target=pensar, args=(ajedrez.Nivel.AVANZADO,), daemon=True).sta
 Las mismas funciones existen en C++ (`ajedrez::Partida`, `ajedrez::clasificarDestinos`,
 etc.) para las pruebas y la consola.
 
-### 7.1 Conexión con la carcasa de la interfaz (PySide6)
+### 7.1 Conexión con la interfaz gráfica (PySide6)
 
-La interfaz del grupo (`carcasa/`, en Qt con PySide6) pide cinco funciones en
-`carcasa/motor.py`. Ahora las cinco llaman al motor en C++; ninguna regla está en Python:
+La interfaz del grupo (`interfaz_grafica/`, en Qt con PySide6) pide cinco funciones en
+`interfaz_grafica/conexion_motor.py`. Ahora las cinco llaman al motor en C++; ninguna regla está en Python:
 
-| Función de la carcasa | Qué hace con el motor |
+| Función de la interfaz | Qué hace con el motor |
 |---|---|
 | `destinos(fen, casilla)` | `destinos_para_marcar`: jugadas legales en verde/amarillo y, en rojo, lo que la pieza alcanzaría pero no vale (pieza propia, rey en jaque, clavada, enroque prohibido). Agrega "Enroque", "Al paso" o "Corona" |
 | `mover(fen, jugada)` | `leer_jugada` + `Posicion.aplicar`; si es ilegal, `ValueError` con el motivo del Asistente |
@@ -456,7 +456,7 @@ La interfaz del grupo (`carcasa/`, en Qt con PySide6) pide cinco funciones en
 | `resultado(historial)` | Mate, ahogado o triple repetición, con `clave_repeticion` (compara piezas, turno, enroques y al paso legal, no los contadores) |
 | `elegir(fen, nivel)` | `buscar(posicion, nivel, historial)` con el historial de la partida, para que las variantes vean la repetición; guarda el análisis |
 
-Funciones extra (la carcasa las usa solo si existen): `traducir` (acepta `Cf3`, `O-O`,
+Funciones extra (la interfaz las usa solo si existen): `traducir` (acepta `Cf3`, `O-O`,
 `exd5` además de `e2e4`), `validar` (Asignación de tablero: rechaza posiciones imposibles) y
 `ultimo_analisis()` (texto de las variantes para la pestaña Análisis).
 
@@ -466,10 +466,10 @@ jaque y se explica el motivo; el cuadro de texto ya no pasa todo a minúsculas (
 
 **Instalación:** desde la raíz del repositorio, `python -m pip install .` compila el motor y
 lo instala como módulo `ajedrez` (necesita CMake y un compilador de C++; en Windows, Visual
-Studio Build Tools). Después, `python carcasa/main.py`.
+Studio Build Tools). Después, `python interfaz_grafica/main.py`.
 
 **Pruebas de la interfaz [medido, 16-dic-2026, contenedor, Qt sin pantalla]:**
-`carcasa/pruebas/test_interfaz.py` maneja la ventana real (clics en casillas, cuadro de
+`interfaz_grafica/pruebas/test_interfaz.py` maneja la ventana real (clics en casillas, cuadro de
 texto, botones) y comprueba: colores del peón, enroque corto y largo de ambos bandos, enroque
 rechazado por casilla atacada y por derecho perdido, captura, al paso y su caducidad,
 coronación con pregunta de pieza, pieza clavada, rey a casilla atacada, pieza propia, entrada
@@ -487,7 +487,7 @@ el al paso 3.
 | Fecha (avance) | Entregable del rol 5 | Estado |
 |---|---|---|
 | **Lun 21-dic** (Avance 1: arquitectura, interfaz, planificación) | Reglas, estado, FEN, asistente, notación, evaluación, búsqueda de los 3 niveles, módulo de Python, pruebas. Presentar: arquitectura (sección 3), hilos (6.5), esquema de los niveles (6.4) y la API para la interfaz (7). Entrada en la bitácora | Código hecho el 16-dic (adelantado). Falta: presentar, medir en la Pi y anotar la autorización C++ + Python |
-| 22-dic → **lun 4-ene** (Avance 2: microcontrolador y hardware del grupo) | Integrar `buscar` en la interfaz de Python (hilo + `Detener` + cola), panel de Análisis; medir tiempos en la Pi 5; primer ajuste de pesos con torneos | Conexión con la carcasa y primer ajuste de pesos hechos el 16-dic (sección 7.1). Falta: mostrar `ultimo_analisis()` en la pestaña Análisis y medir en la Pi 5. Ojo: 23-dic al 3-ene no hay lecciones; reservar días concretos |
+| 22-dic → **lun 4-ene** (Avance 2: microcontrolador y hardware del grupo) | Integrar `buscar` en la interfaz de Python (hilo + `Detener` + cola), panel de Análisis; medir tiempos en la Pi 5; primer ajuste de pesos con torneos | Conexión con la interfaz gráfica y primer ajuste de pesos hechos el 16-dic (sección 7.1). Falta: mostrar `ultimo_analisis()` en la pestaña Análisis y medir en la Pi 5. Ojo: 23-dic al 3-ene no hay lecciones; reservar días concretos |
 | 5-ene → **mié 13-ene** (Avance 3: tablero y algoritmos) | Diagramas de flujo de cada nivel; explicar el algoritmo con las posiciones de la rúbrica; probar posiciones nuevas (el profesor traerá posiciones desconocidas) | Pendiente |
 | 14-ene → **mié 20-ene** (Avance 4: demostración integrada) | Modo Demo con las 9 combinaciones (lo arma la interfaz con `buscar`); pausar/reanudar durante el Avanzado; pruebas de integración y sus resultados | Pendiente |
 | 21-ene → **lun 1-feb** (entrega e informe IEEE) | Sección del motor en el informe (alternativas, justificación, resultados); ensayar la explicación con todo el grupo | Pendiente |
@@ -502,12 +502,12 @@ Pi, y hay una entrada en la bitácora con fecha, decisión y evidencia.
 cmake -S . -B build -DAJEDREZ_PYTHON=ON
 cmake --build build -j
 ctest --test-dir build --output-on-failure        # pruebas de C++ y de Python
-PYTHONPATH=build/python python3 -c "import ajedrez; print(ajedrez.Posicion.inicial())"
-./build/herramientas/ajedrez_cli perft 5          # verificación + velocidad
-./build/herramientas/ajedrez_cli movs "<FEN>"     # jugadas legales de una posición
-./build/herramientas/ajedrez_cli partida          # jugar en consola (e4, Cf3, O-O, e2e4…)
-./build/herramientas/ajedrez_cli analizar avanzado "<FEN>"   # cómo decide el motor
-./build/herramientas/ajedrez_cli demo avanzado basico        # Modo Demo en consola
+PYTHONPATH=build/enlace_python python3 -c "import ajedrez; print(ajedrez.Posicion.inicial())"
+./build/consola/ajedrez_cli perft 5          # verificación + velocidad
+./build/consola/ajedrez_cli movs "<FEN>"     # jugadas legales de una posición
+./build/consola/ajedrez_cli partida          # jugar en consola (e4, Cf3, O-O, e2e4…)
+./build/consola/ajedrez_cli analizar avanzado "<FEN>"   # cómo decide el motor
+./build/consola/ajedrez_cli demo avanzado basico        # Modo Demo en consola
 ```
 
 Sin `-DAJEDREZ_PYTHON=ON` se compila solo la parte C++ (útil en Windows si no se tiene
@@ -517,9 +517,9 @@ Para usar la interfaz basta instalar el módulo con pip (compila con CMake por d
 
 ```bash
 python -m pip install .                                 # desde la raíz del repositorio
-python -m pip install -r carcasa/requirements.txt       # PySide6
-python carcasa/main.py
-python -m unittest discover -s carcasa/pruebas          # pruebas de la interfaz
+python -m pip install -r interfaz_grafica/requirements.txt       # PySide6
+python interfaz_grafica/main.py
+python -m unittest discover -s interfaz_grafica/pruebas          # pruebas de la interfaz
 ```
 
 ## 10. Preguntas abiertas (para el grupo o el profesor)
@@ -533,7 +533,7 @@ python -m unittest discover -s carcasa/pruebas          # pruebas de la interfaz
    pausa: usar `profundidad_maxima` y `tiempo_maximo_ms`.
 3. ~~**Aperturas raras.**~~ Resuelto el 16-dic: término de desarrollo de piezas y movilidad
    con peso por tipo de pieza (sección 6.4). Falta confirmarlo con más partidas.
-4. ~~**Saltar turno estando en jaque.**~~ La carcasa ahora muestra el motivo y no salta.
+4. ~~**Saltar turno estando en jaque.**~~ La interfaz ahora muestra el motivo y no salta.
 5. **Biblioteca gráfica: PySide6 (decidido por el grupo).** En PyPI (consultado el
    16-dic-2026), las ruedas de PySide6-Essentials para la Pi (aarch64) piden glibc ≥ 2.31
    hasta la 6.8.0.2 y glibc ≥ 2.39 desde la 6.8.1. Raspberry Pi OS Bookworm trae glibc 2.36
@@ -542,6 +542,6 @@ python -m unittest discover -s carcasa/pruebas          # pruebas de la interfaz
    esa versión **[medido, contenedor x86]**. Falta probarlo en la Pi.
 6. **Autorización para combinar C++ y Python.** Pedirla por escrito (correo o TecDigital) y
    anotarla en la bitácora, porque contradice el texto de la sección VII.
-7. **Pestaña Análisis.** La rúbrica pide mostrar las variantes analizadas; la carcasa todavía
+7. **Pestaña Análisis.** La rúbrica pide mostrar las variantes analizadas; la interfaz todavía
    no tiene ese panel. El texto ya está listo en `motor.ultimo_analisis()`: falta que quien
    hace la interfaz lo muestre después de cada jugada del sistema.

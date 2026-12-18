@@ -3,16 +3,16 @@ una persona (clics en casillas, jugadas escritas, botones) y se revisa lo que qu
 tablero. No hace falta pantalla: corre con QT_QPA_PLATFORM=offscreen.
 
 Ejecutar desde la raíz del repositorio (con el motor instalado: python -m pip install .):
-    QT_QPA_PLATFORM=offscreen python -m unittest discover -s carcasa/pruebas -v
-En Windows (PowerShell):  $env:QT_QPA_PLATFORM="offscreen"; python -m unittest discover -s carcasa/pruebas -v
+    QT_QPA_PLATFORM=offscreen python -m unittest discover -s interfaz_grafica/pruebas -v
+En Windows (PowerShell):  $env:QT_QPA_PLATFORM="offscreen"; python -m unittest discover -s interfaz_grafica/pruebas -v
 """
 import os
 import sys
 import time
 import unittest
 
-CARCASA = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, CARCASA)
+CARPETA_INTERFAZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, CARPETA_INTERFAZ)
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
@@ -21,7 +21,7 @@ try:
 except ImportError:  # sin PySide6 no se puede probar la ventana
     QApplication = None
 
-import motor  # noqa: E402  (el motor.py de la carcasa)
+import conexion_motor as motor  # noqa: E402  (puente entre la interfaz y el motor en C++)
 
 NECESITA = "Hace falta PySide6 y el módulo 'ajedrez' (python -m pip install .)"
 

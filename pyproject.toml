@@ -17,7 +17,7 @@ license = { text = "GPL-3.0-or-later" }
 [tool.scikit-build]
 cmake.version = ">=3.16"
 wheel.packages = []
-sdist.exclude = ["carcasa", "build", ".github"]
+sdist.exclude = ["interfaz_grafica", "build", ".github"]
 
 [tool.scikit-build.cmake.define]
 AJEDREZ_PYTHON = "ON"

@@ -1,4 +1,4 @@
-"""Carcasa del ajedrez. Ejecutar: python main.py"""
+"""Interfaz gráfica del ajedrez. Ejecutar: python main.py (o python interfaz_grafica/main.py desde la raíz)"""
 import sys
 
 from PySide6.QtWidgets import QApplication
