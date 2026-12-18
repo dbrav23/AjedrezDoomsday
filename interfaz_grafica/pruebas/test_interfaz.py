@@ -224,6 +224,100 @@ class PruebasInterfaz(unittest.TestCase):
         self.assertNotEqual(self.p.base, "4k3/8/8/8/8/8/8/R3K3 w K - 0 1")
         self.assertIn("Enroque corto", self.ultimo_error())
 
+    # -------------------------------- Asignación: quitar piezas una por una
+    def tocar_tablero(self, casilla, dx=0.0, dy=0.0, boton="izquierdo"):
+        """Clic real del ratón en `casilla`, corrido dx y dy (en fracción del lado) desde el centro."""
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        t = self.v.tablero
+        r = t._rect(casilla)
+        punto = QPoint(round(r.center().x() + dx * r.width()), round(r.center().y() + dy * r.width()))
+        tecla = Qt.MouseButton.RightButton if boton == "derecho" else Qt.MouseButton.LeftButton
+        QTest.mouseClick(t, tecla, Qt.KeyboardModifier.NoModifier, punto)
+
+    def mostrar_asignacion(self):
+        """Ventana visible con la posición inicial en el borrador de Asignación."""
+        from interfaz import posicion
+        self.v.show()
+        QCoreApplication.processEvents()
+        self.v._cargar_borrador(posicion.INICIAL)
+        self.assertGreaterEqual(self.v.tablero._rect("e2").width(), 60)   # medidas holgadas
+
+    def test_zona_de_la_pieza_es_75_por_ciento_centrada(self):
+        self.mostrar_asignacion()
+        t = self.v.tablero
+        for casilla in ("a1", "e2", "h8"):
+            casa, zona = t._rect(casilla), t.zona_pieza(casilla)
+            self.assertAlmostEqual(zona.width(), .75 * casa.width())
+            self.assertAlmostEqual(zona.height(), .75 * casa.height())
+            self.assertAlmostEqual(zona.center().x(), casa.center().x())
+            self.assertAlmostEqual(zona.center().y(), casa.center().y())
+
+    def test_borrador_quita_la_pieza_tocada_dentro_de_su_zona(self):
+        self.mostrar_asignacion()
+        self.v.b_borrador.click()
+        self.assertTrue(self.v.b_borrador.isChecked())
+        self.tocar_tablero("e2", -.45, -.45)              # esquina de la casilla: fuera del 75 %
+        self.assertEqual(self.v.borrador.get("e2"), "P")
+        self.tocar_tablero("e2", -.33, .33)               # borde de la zona (llega a 0,375)
+        self.assertNotIn("e2", self.v.borrador)
+        self.tocar_tablero("d8")                          # una por una, sin volver a elegir
+        self.assertNotIn("d8", self.v.borrador)
+        self.assertEqual(len(self.v.borrador), 30)
+        self.tocar_tablero("e4")                          # casilla vacía: no pasa nada
+        self.assertEqual(len(self.v.borrador), 30)
+
+    def test_clic_derecho_quita_solo_dentro_de_la_zona(self):
+        self.mostrar_asignacion()
+        self.tocar_tablero("g1", .45, .45, "derecho")
+        self.assertEqual(self.v.borrador.get("g1"), "N")
+        self.tocar_tablero("g1", .3, -.3, "derecho")
+        self.assertNotIn("g1", self.v.borrador)
+
+    def test_borrador_y_piezas_se_excluyen(self):
+        self.mostrar_asignacion()
+        self.v.b_borrador.click()
+        self.v.botones_pieza["Q"].click()                 # elegir una pieza deja el borrador
+        self.assertFalse(self.v.b_borrador.isChecked())
+        self.tocar_tablero("e4")
+        self.assertEqual(self.v.borrador.get("e4"), "Q")  # el clic pone, no borra
+        self.v.b_borrador.click()                         # y el borrador suelta la pieza
+        self.assertFalse(self.v.botones_pieza["Q"].isChecked())
+        self.tocar_tablero("e4")
+        self.assertNotIn("e4", self.v.borrador)
+
+    def test_borrador_resalta_la_pieza_apuntada(self):
+        from PySide6.QtCore import QEvent, QPointF, Qt
+        from PySide6.QtGui import QMouseEvent
+        self.mostrar_asignacion()
+        t = self.v.tablero
+
+        def mover(casilla, dx=0.0):
+            r = t._rect(casilla)
+            punto = QPointF(r.center().x() + dx * r.width(), r.center().y())
+            QApplication.sendEvent(t, QMouseEvent(QEvent.Type.MouseMove, punto, t.mapToGlobal(punto),
+                                                  Qt.MouseButton.NoButton, Qt.MouseButton.NoButton,
+                                                  Qt.KeyboardModifier.NoModifier))
+        mover("d7")
+        self.assertIsNone(t._apuntada)                    # sin borrador no resalta
+        self.v.b_borrador.click()
+        mover("d7")
+        self.assertEqual(t._apuntada, "d7")
+        mover("d7", .45)                                  # fuera de la zona
+        self.assertIsNone(t._apuntada)
+        mover("d7")
+        self.tocar_tablero("d7")
+        self.assertIsNone(t._apuntada)                    # la pieza ya no está
+
+    def test_borrador_no_actua_fuera_de_asignacion(self):
+        self.mostrar_asignacion()
+        self.v.b_borrador.click()
+        self.v._confirmar()
+        self.p.cambiar_modo("asistente")
+        self.tocar_tablero("e2")                          # en el Asistente el clic elige la pieza
+        self.assertEqual(self.p.seleccion, "e2")
+        self.assertEqual(self.piezas().get("e2"), "P")
+
     # --------------------------------------------------------- Juego y Demo
     def test_modo_juego_el_sistema_responde(self):
         self.p.cambiar_modo("juego")

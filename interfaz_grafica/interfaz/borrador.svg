@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!-- Goma de borrar inclinada: punta roja (la que borra) y funda clara. -->
+  <g transform="rotate(-40 24 22)" stroke="#14191E" stroke-width="2.4" stroke-linejoin="round">
+    <rect x="8" y="14" width="32" height="16" rx="3" fill="#F7F4EA"/>
+    <path d="M11 14 H20 V30 H11 A3 3 0 0 1 8 27 V17 A3 3 0 0 1 11 14 Z" fill="#EC4A4F"/>
+  </g>
+  <path d="M7 41 H41" stroke="#14191E" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

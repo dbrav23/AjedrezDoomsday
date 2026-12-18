@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QWidget
 from . import tema as T
 
 NOMBRES = {"p": "peon", "n": "caballo", "b": "alfil", "r": "torre", "q": "dama", "k": "rey"}
+ZONA_PIEZA = .75           # lado de la zona que se toca para quitar una pieza, en fracción de la casilla
 _dibujos = {}
 
 
@@ -26,10 +27,21 @@ def imagen_pieza(pieza, lado):
     return img
 
 
+def imagen_svg(nombre, lado):
+    """Dibujo SVG de la carpeta de la interfaz (como borrador.svg) en un cuadrado de `lado` px."""
+    img = QPixmap(lado, lado)
+    img.fill(Qt.GlobalColor.transparent)
+    p = QPainter(img)
+    QSvgRenderer(str(T.CARPETA / nombre)).render(p, QRectF(0, 0, lado, lado))
+    p.end()
+    return img
+
+
 class Tablero(QWidget):
     clic = Signal(str)
     clic_derecho = Signal(str)
     coronar = Signal(str)          # jugada completa, o "" si se canceló
+    quitar = Signal(str)           # Asignación de tablero: casilla de la pieza a borrar
 
     def __init__(self):
         super().__init__()
@@ -39,12 +51,20 @@ class Tablero(QWidget):
         self.girado = False        # True: negras abajo
         self._corona = None        # (origen, destino) mientras se elige la pieza
         self._viaje = None         # (origen, destino, avance de 0 a 1)
+        self.editando = False      # Asignación de tablero: el clic derecho quita piezas
+        self.borrando = False      # borrador elegido: el clic izquierdo también quita
+        self._apuntada = None      # pieza bajo el ratón mientras se usa el borrador
+        self.setMouseTracking(True)
         self._reloj = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=180)
         self._reloj.valueChanged.connect(self._avanzar)
 
-    def mostrar(self, piezas, marcas=None, seleccion=None, jaque=None, ultima=None, girado=False):
+    def mostrar(self, piezas, marcas=None, seleccion=None, jaque=None, ultima=None, girado=False,
+                editando=False, borrando=False):
         self.piezas, self.marcas, self.seleccion = piezas, marcas or {}, seleccion
         self.jaque, self.ultima, self.girado = jaque, ultima, girado
+        self.editando, self.borrando = editando, editando and borrando
+        if not self.borrando or self._apuntada not in piezas:   # se borró o se dejó el borrador
+            self._apuntar(None)
         self.update()
 
     def animar(self, de, a):
@@ -83,6 +103,19 @@ class Tablero(QWidget):
             col, fila = 7 - col, 7 - fila
         return "abcdefgh"[col] + str(fila + 1)
 
+    def zona_pieza(self, casilla):
+        """Cuadrado centrado en la casilla, de lado ZONA_PIEZA (75 %) del de la casilla."""
+        r = self._rect(casilla)
+        m = r.width() * (1 - ZONA_PIEZA) / 2
+        return r.adjusted(m, m, -m, -m)
+
+    def pieza_en(self, punto):
+        """Casilla de la pieza tocada en `punto`, solo si cae dentro de su zona; si no, None."""
+        casilla = self._casilla(punto)
+        if casilla in self.piezas and self.zona_pieza(casilla).contains(punto):
+            return casilla
+        return None
+
     def mousePressEvent(self, e):
         if self._corona:
             de, a = self._corona
@@ -91,10 +124,32 @@ class Tablero(QWidget):
             self.coronar.emit(de + a + elegida if elegida else "")
             self.update()
             return
+        derecho = e.button() == Qt.MouseButton.RightButton
+        if self.editando and (derecho or self.borrando):
+            casilla = self.pieza_en(e.position())
+            if casilla:
+                self.quitar.emit(casilla)
+            return
         casilla = self._casilla(e.position())
         if casilla:
-            derecho = e.button() == Qt.MouseButton.RightButton
             (self.clic_derecho if derecho else self.clic).emit(casilla)
+
+    def mouseMoveEvent(self, e):
+        self._apuntar(self.pieza_en(e.position()) if self.borrando else None)
+
+    def leaveEvent(self, _):
+        self._apuntar(None)
+
+    def _apuntar(self, casilla):
+        """Resalta en rojo la zona de la pieza que se borraría con el próximo clic."""
+        if casilla == self._apuntada:
+            return
+        self._apuntada = casilla
+        if casilla:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+        else:
+            self.unsetCursor()
+        self.update()
 
     # ------------------------------------------------------------------- dibujo
     def paintEvent(self, _):
@@ -126,6 +181,10 @@ class Tablero(QWidget):
                 inicio, t = self._rect(self._viaje[0]), self._viaje[2]
                 r.moveTopLeft(inicio.topLeft() + (r.topLeft() - inicio.topLeft()) * t)
             pintar_pieza(p, pieza, r.adjusted(margen, margen, -margen, -margen))
+        if self._apuntada:
+            p.setPen(QPen(T.color(T.ROJO), 3))
+            p.setBrush(T.color(T.ROJO, 55))
+            p.drawRoundedRect(self.zona_pieza(self._apuntada), 6, 6)
 
         for casilla, marca in self.marcas.items():
             self._etiqueta(p, casilla, *(marca.split(maxsplit=1) + [""])[:2])
