@@ -8,7 +8,7 @@ set -euo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY="$RAIZ/.venv/bin/python"
 
-if ! [[ -x "$PY" ]] || ! "$PY" -c "import ajedrez, PySide6" 2>/dev/null; then
+if ! [[ -x "$PY" ]] || ! "$PY" -c "import ajedrez; from PySide6.QtWidgets import QApplication" 2>/dev/null; then
     echo "Falta instalar el ajedrez; corriendo ./instalar.sh primero."
     bash "$RAIZ/instalar.sh"
 fi

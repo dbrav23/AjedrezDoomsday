@@ -28,9 +28,12 @@ error() { printf '\n\033[1;31mError: %s\033[0m\n' "$*" >&2; exit 1; }
 # ---------------------------------------------------------------- 1. paquetes del sistema
 # python3-venv/python3-dev: entorno virtual y cabeceras para compilar el módulo.
 # g++/cmake: compilar el motor. En aarch64 no hay rueda (.whl) del motor: se compila aquí.
-# libxcb-cursor0 y compañía: Qt 6 las pide para abrir la ventana (X11 o XWayland).
+# El resto: bibliotecas que Qt 6 (PySide6) necesita para abrir la ventana, en X11 o en
+# Wayland. Raspberry Pi OS con escritorio ya trae casi todas; la versión Lite no.
 PAQUETES=(python3-venv python3-dev g++ cmake
-          libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 libfontconfig1 libdbus-1-3)
+          libglib2.0-0 libegl1 libgl1 libfontconfig1 libdbus-1-3 libxkbcommon-x11-0
+          libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libsm6 libice6
+          libwayland-cursor0 libwayland-egl1)
 
 paso "Revisando paquetes del sistema"
 FALTAN=()
@@ -71,6 +74,7 @@ paso "Instalando PySide6 (interfaz gráfica)"
 paso "Comprobando la instalación"
 "$PY" - <<'FIN'
 import ajedrez, PySide6
+from PySide6.QtWidgets import QApplication  # falla si falta alguna biblioteca de Qt
 p = ajedrez.Partida()
 p.jugar("e4")
 r = ajedrez.buscar(p, ajedrez.Nivel.BASICO)
