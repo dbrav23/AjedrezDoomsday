@@ -12,6 +12,8 @@ Proyecto de microcontroladores y microprocesadores sobre un ajedrez con interfaz
 ## Estructura del repositorio
 
 ```
+instalar.sh, jugar.sh  Instalar y abrir el ajedrez en la Raspberry Pi (o Linux)
+instalar.bat, jugar.bat  Lo mismo en Windows
 motor/                 Motor en C++: reglas, estado, asistente, notación, evaluación y búsqueda
   include/ajedrez/       Cabeceras públicas (lo que ven los demás módulos)
   src/                   Implementación
@@ -28,16 +30,35 @@ documentacion/         Análisis, planes y notas del proyecto
   motor/                 Motor de decisión (rol 5)
 ```
 
-## Abrir la interfaz
+## Instalar y jugar
+
+### Raspberry Pi 5 (Raspberry Pi OS Bookworm, 64 bits) o cualquier Linux con apt
 
 ```bash
-python -m pip install .                            # compila el motor y lo instala como módulo "ajedrez"
-python -m pip install -r interfaz_grafica/requirements.txt  # PySide6
-python interfaz_grafica/main.py
+git clone https://github.com/dbrav23/AjedrezDoomsday.git
+cd AjedrezDoomsday
+./instalar.sh      # una sola vez (y otra vez después de cada git pull que cambie el motor)
+./jugar.sh         # abre la ventana; también queda "Ajedrez" en el menú, en Juegos
 ```
 
-Hace falta CMake y un compilador de C++ (Windows: Build Tools for Visual Studio; Raspberry Pi
-OS: `sudo apt install cmake g++ python3-dev`). Más detalles en `interfaz_grafica/LEEME.md`.
+`instalar.sh` instala con apt lo que falte (g++, CMake, `python3-venv` y las bibliotecas de
+Qt), crea el entorno virtual `.venv` dentro del repositorio, compila el motor en C++ e instala
+PySide6. Raspberry Pi OS no deja usar `pip` fuera de un entorno virtual
+(error "externally-managed-environment"), por eso todo queda en `.venv`. La primera vez tarda
+unos minutos, sobre todo la compilación del motor. `./jugar.sh --pruebas` corre las pruebas
+automáticas con lo instalado (por SSH, sin pantalla, también funciona).
+
+En Bookworm, pip instala PySide6 6.8.0.2: las versiones más nuevas para ARM piden una glibc
+más reciente que la de Bookworm (2.36). Esa versión pasa todas las pruebas de la interfaz.
+
+### Windows (para probar en la computadora)
+
+Doble clic en `instalar.bat` (una vez) y luego en `jugar.bat`. Hace falta Python 3.9 o más
+nuevo y "Build Tools for Visual Studio" con la carga "Desarrollo para el escritorio con C++".
+
+PySide6 y el motor compilado no se guardan en el repositorio: pesan cientos de MB, son
+distintos para la Pi (ARM) y para Windows (x86), y GitHub no acepta archivos de más de
+100 MB. Los scripts los descargan y compilan en cada máquina.
 
 ## Compilar y probar
 

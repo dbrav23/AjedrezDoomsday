@@ -5,19 +5,15 @@ motor en C++ de la carpeta `motor/`, a través de `conexion_motor.py`.
 
 ## Ejecutar
 
-Desde la raíz del repositorio (una vez):
+Desde la raíz del repositorio: `./instalar.sh` una vez y luego `./jugar.sh` (en Windows,
+`instalar.bat` y `jugar.bat`). Los scripts crean el entorno `.venv`, compilan el motor e
+instalan PySide6; ver el README principal. A mano, con un entorno virtual activado:
 
     python -m pip install .                         # compila e instala el motor (módulo "ajedrez")
     python -m pip install -r interfaz_grafica/requirements.txt
-
-Y luego:
-
     python interfaz_grafica/main.py
 
-`pip install .` necesita CMake y un compilador de C++: en Windows, "Build Tools for Visual
-Studio" (carga de trabajo "Desarrollo para el escritorio con C++"); en Raspberry Pi OS,
-`sudo apt install cmake g++ python3-dev`. Si falta el motor, la ventana abre igual y avisa
-arriba del tablero cómo instalarlo.
+Si falta el motor, la ventana abre igual y avisa arriba del tablero cómo instalarlo.
 
 ## Funciones de `conexion_motor.py`
 
