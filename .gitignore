@@ -6,3 +6,13 @@ cmake-build-*/
 *.user
 __pycache__/
 *.pyc
+
+# Entorno virtual y paquetes que se generan al instalar (./instalar.sh, pip wheel)
+.venv/
+dist/
+*.whl
+*.egg-info/
+
+# Archivos temporales de Word y Office
+~$*
+~WRL*.tmp

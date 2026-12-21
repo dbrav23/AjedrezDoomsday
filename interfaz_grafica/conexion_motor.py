@@ -27,7 +27,7 @@ except ImportError:
         ajedrez = None
 
 FALTA_MOTOR = ("No se encontró el motor en C++ (módulo 'ajedrez'). Instalalo desde la raíz del "
-               "repositorio con: python -m pip install .")
+               "repositorio con ./instalar.sh (Windows: instalar.bat).")
 
 # Señal adicional de las jugadas especiales (la interfaz la escribe en la casilla).
 _ETIQUETA = {"ENROQUE_CORTO": "Enroque", "ENROQUE_LARGO": "Enroque", "AL_PASO": "Al paso",

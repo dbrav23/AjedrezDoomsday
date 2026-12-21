@@ -29,6 +29,21 @@ jobs:
         # conexion_motor.py encuentra el módulo compilado en build/enlace_python
         run: python -m unittest discover -s interfaz_grafica/pruebas -v
 
+  pi5:
+    # Lo más parecido a la Raspberry Pi 5 que da GitHub: procesador ARM de 64 bits (aarch64)
+    # con Debian 12 Bookworm, la base de Raspberry Pi OS (misma glibc 2.36 y Python 3.11).
+    # Instala desde cero con ./instalar.sh, como se haría en la Pi, y corre las pruebas.
+    runs-on: ubuntu-24.04-arm
+    container: debian:bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar con ./instalar.sh (como en la Pi)
+        run: ./instalar.sh
+      - name: Probar el motor y la interfaz con lo instalado
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ./jugar.sh --pruebas
+
   windows:
     # Comprueba que el motor compila con Visual Studio (MSVC) y deja una rueda (.whl) por
     # versión de Python: se instala con "pip install <archivo>.whl" sin compilador.
@@ -47,17 +62,17 @@ jobs:
           cmake -S . -B build
           cmake --build build --config Release
           ctest --test-dir build -C Release --output-on-failure
-      - name: Construir la rueda e instalarla
-        run: |
-          python -m pip wheel . -w dist
-          python -m pip install --no-index --find-links dist ajedrez-doomsday
+      - name: Construir la rueda
+        run: python -m pip wheel . -w dist
+      - name: Instalar con instalar.bat (crea .venv, compila el motor e instala PySide6)
+        shell: cmd
+        run: instalar.bat sin-pausa
       - name: Probar el módulo instalado y la interfaz
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          python -m pip install -r interfaz_grafica/requirements.txt
-          python -m unittest discover -s enlace_python/pruebas -v
-          python -m unittest discover -s interfaz_grafica/pruebas -v
+          .venv\Scripts\python -m unittest discover -s enlace_python/pruebas -v
+          .venv\Scripts\python -m unittest discover -s interfaz_grafica/pruebas -v
       - uses: actions/upload-artifact@v4
         with:
           name: ajedrez-windows-python${{ matrix.python-version }}
