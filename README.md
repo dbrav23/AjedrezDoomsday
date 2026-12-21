@@ -7,8 +7,6 @@ Proyecto de microcontroladores y microprocesadores sobre un ajedrez con interfaz
 - **Python:** interfaz gráfica, comunicación con el microcontrolador y modalidades. Usa el
   motor a través del módulo `ajedrez` (pybind11): Python no reimplementa reglas.
 
-(El profesor autorizó combinar C++ y Python; ver `documentacion/motor/analisis_y_plan.md`, sección 2.)
-
 ## Estructura del repositorio
 
 ```
